@@ -76,13 +76,11 @@ function getInitialData(): AnalyticsData {
   };
 }
 
-export function resetAnalytics(): AnalyticsData {
-  const fresh = getInitialData();
-  saveAnalytics(fresh);
-  return fresh;
-}
+let memoryCache: AnalyticsData | null = null;
+let saveTimer: NodeJS.Timeout | null = null;
+let isDirty = false;
 
-export function getAnalytics(): AnalyticsData {
+function loadFromDisk(): AnalyticsData {
   const filePath = getStoragePath();
   try {
     if (fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
@@ -93,22 +91,46 @@ export function getAnalytics(): AnalyticsData {
   } catch (err) {
     console.error('Failed to read analytics:', err);
   }
+  return getInitialData();
+}
 
-  const initial = getInitialData();
-  saveAnalytics(initial);
-  return initial;
+export function flushAnalytics(): void {
+  if (!memoryCache || !isDirty) return;
+  const filePath = getStoragePath();
+  try {
+    memoryCache.last_updated = new Date().toISOString();
+    const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tempPath, JSON.stringify(memoryCache, null, 2), 'utf-8');
+    fs.renameSync(tempPath, filePath);
+    isDirty = false;
+  } catch (err) {
+    console.error('Failed to flush analytics:', err);
+  }
 }
 
 export function saveAnalytics(data: AnalyticsData): void {
-  const filePath = getStoragePath();
-  try {
-    data.last_updated = new Date().toISOString();
-    const tempPath = `${filePath}.tmp`;
-    fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf-8');
-    fs.renameSync(tempPath, filePath);
-  } catch (err) {
-    console.error('Failed to save analytics:', err);
+  memoryCache = data;
+  isDirty = true;
+  if (!saveTimer) {
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      flushAnalytics();
+    }, 1000);
   }
+}
+
+export function resetAnalytics(): AnalyticsData {
+  memoryCache = getInitialData();
+  isDirty = true;
+  flushAnalytics();
+  return memoryCache;
+}
+
+export function getAnalytics(): AnalyticsData {
+  if (!memoryCache) {
+    memoryCache = loadFromDisk();
+  }
+  return memoryCache;
 }
 
 export function recordVisit(visitorHash?: string, metadata?: { edition?: string }): void {

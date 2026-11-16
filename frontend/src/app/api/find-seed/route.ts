@@ -244,12 +244,20 @@ export async function POST(req: Request) {
     if (maxDistance > 0) {
       findArgs.push('--max-dist', String(maxDistance));
     }
+    findArgs.push('--max-seeds', '5000');
     const randomStart = Math.floor(Math.random() * 1000000000000) + 1;
     findArgs.push('--start-seed', String(randomStart));
 
     try {
       const cResult = await runSeedlensFind(binaryPath, findArgs);
       if (cResult && cResult.seed) {
+        const searchTimeMs = Date.now() - startTime;
+        cResult.searchTimeMs = searchTimeMs;
+        try {
+          recordFind(preset || 'custom', version, cResult.seed, searchTimeMs);
+        } catch {
+          // Non-blocking
+        }
         return NextResponse.json(cResult);
       }
     } catch {
@@ -301,7 +309,9 @@ export async function POST(req: Request) {
       score: number;
     } | null = null;
 
-    for (const seedCandidate of candidateSeeds) {
+    // Bound fallback evaluation to top 3 prioritized seeds to strictly avoid CPU thrashing
+    const fallbackCandidates = candidateSeeds.slice(0, 3);
+    for (const seedCandidate of fallbackCandidates) {
       evaluatedCount++;
       const res = await runSeedlens(binaryPath, seedCandidate, version);
       if (!res) continue;

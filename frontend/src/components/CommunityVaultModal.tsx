@@ -299,7 +299,9 @@ export default function CommunityVaultModal({
 
                     <button
                       onClick={() => {
-                        onSelectSeed(item.seed, '1.20.6', 'java');
+                        const targetVersion = item.version.includes('1.21') ? '1.21.1' : (item.version.includes('1.18') ? '1.18.2' : '1.20.6');
+                        const targetEdition = item.edition_parity.toLowerCase().includes('bedrock exclusive') ? 'bedrock' : 'java';
+                        onSelectSeed(item.seed, targetVersion, targetEdition);
                         onClose();
                       }}
                       className="mc-btn-green px-3 py-1 font-mc-heading text-xs font-bold text-white flex items-center gap-1 cursor-pointer"
