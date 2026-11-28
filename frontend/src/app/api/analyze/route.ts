@@ -173,7 +173,7 @@ export async function POST(req: Request) {
     // Record analytics
     const latencyMs = Math.round(performance.now() - startTime);
     try {
-      recordAnalyze(
+      await recordAnalyze(
         seedValidation.seedString,
         versionValidation.version || '1.20.6',
         edition === 'bedrock' ? 'bedrock' : 'java',

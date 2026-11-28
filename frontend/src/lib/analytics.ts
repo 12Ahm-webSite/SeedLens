@@ -1,5 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import { isRedisConfigured, redisGet, redisSet } from '@/lib/redis';
+
+const REDIS_ANALYTICS_KEY = 'seedlens:analytics';
 
 export interface AnalyticsEvent {
   id: string;
@@ -108,8 +111,15 @@ export function flushAnalytics(): void {
   }
 }
 
-export function saveAnalytics(data: AnalyticsData): void {
+export async function saveAnalytics(data: AnalyticsData): Promise<void> {
+  data.last_updated = new Date().toISOString();
   memoryCache = data;
+
+  if (isRedisConfigured()) {
+    const saved = await redisSet(REDIS_ANALYTICS_KEY, JSON.stringify(data));
+    if (saved) return;
+  }
+
   isDirty = true;
   if (!saveTimer) {
     saveTimer = setTimeout(() => {
@@ -119,22 +129,44 @@ export function saveAnalytics(data: AnalyticsData): void {
   }
 }
 
-export function resetAnalytics(): AnalyticsData {
-  memoryCache = getInitialData();
+export async function resetAnalytics(): Promise<AnalyticsData> {
+  const fresh = getInitialData();
+  memoryCache = fresh;
+  if (isRedisConfigured()) {
+    const saved = await redisSet(REDIS_ANALYTICS_KEY, JSON.stringify(fresh));
+    if (saved) return fresh;
+  }
   isDirty = true;
   flushAnalytics();
   return memoryCache;
 }
 
-export function getAnalytics(): AnalyticsData {
+export async function getAnalytics(): Promise<AnalyticsData> {
+  if (isRedisConfigured()) {
+    const raw = await redisGet(REDIS_ANALYTICS_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as AnalyticsData;
+        memoryCache = parsed;
+        return parsed;
+      } catch {
+        // Fall through to disk/initial
+      }
+    }
+    if (!memoryCache) {
+      memoryCache = loadFromDisk();
+    }
+    return memoryCache;
+  }
+
   if (!memoryCache) {
     memoryCache = loadFromDisk();
   }
   return memoryCache;
 }
 
-export function recordVisit(visitorHash?: string, metadata?: { edition?: string }): void {
-  const data = getAnalytics();
+export async function recordVisit(visitorHash?: string, metadata?: { edition?: string }): Promise<void> {
+  const data = await getAnalytics();
   const today = new Date().toISOString().split('T')[0];
 
   data.total_visits = (data.total_visits || 0) + 1;
@@ -175,16 +207,16 @@ export function recordVisit(visitorHash?: string, metadata?: { edition?: string 
   data.recent_events.unshift(event);
   if (data.recent_events.length > 30) data.recent_events.pop();
 
-  saveAnalytics(data);
+  await saveAnalytics(data);
 }
 
-export function recordAnalyze(
+export async function recordAnalyze(
   seed: string,
   version: string = '1.20.6',
   edition: string = 'java',
   latencyMs: number = 12
-): void {
-  const data = getAnalytics();
+): Promise<void> {
+  const data = await getAnalytics();
   const today = new Date().toISOString().split('T')[0];
 
   data.seeds_analyzed = (data.seeds_analyzed || 0) + 1;
@@ -218,16 +250,16 @@ export function recordAnalyze(
   data.recent_events.unshift(event);
   if (data.recent_events.length > 30) data.recent_events.pop();
 
-  saveAnalytics(data);
+  await saveAnalytics(data);
 }
 
-export function recordFind(
+export async function recordFind(
   preset: string,
   version: string = '1.21.4',
   matchedSeed: string = '',
   latencyMs: number = 35
-): void {
-  const data = getAnalytics();
+): Promise<void> {
+  const data = await getAnalytics();
   const today = new Date().toISOString().split('T')[0];
 
   data.seeds_found = (data.seeds_found || 0) + 1;
@@ -255,5 +287,5 @@ export function recordFind(
   data.recent_events.unshift(event);
   if (data.recent_events.length > 30) data.recent_events.pop();
 
-  saveAnalytics(data);
+  await saveAnalytics(data);
 }

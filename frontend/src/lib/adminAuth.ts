@@ -1,6 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { isRedisConfigured, redisGet, redisSet } from '@/lib/redis';
+
+const REDIS_PIN_KEY = 'seedlens:admin_pin';
 
 function getPinFilePath(): string {
   const possible = [
@@ -35,7 +38,12 @@ export function normalizePin(input: unknown): string {
     .replace(/[٩۹]/g, '9');
 }
 
-export function getAdminPin(): string {
+export async function getAdminPin(): Promise<string> {
+  if (isRedisConfigured()) {
+    const redisPin = await redisGet(REDIS_PIN_KEY);
+    if (redisPin && redisPin.trim()) return redisPin.trim();
+  }
+
   const filePath = getPinFilePath();
   try {
     if (fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
@@ -48,9 +56,15 @@ export function getAdminPin(): string {
   return process.env.ADMIN_PIN || '1234';
 }
 
-export function setAdminPin(newPin: string): boolean {
+export async function setAdminPin(newPin: string): Promise<boolean> {
   const normalized = normalizePin(newPin);
   if (!normalized || normalized.length < 3) return false;
+
+  if (isRedisConfigured()) {
+    const ok = await redisSet(REDIS_PIN_KEY, normalized);
+    if (ok) return true;
+  }
+
   const filePath = getPinFilePath();
   try {
     fs.writeFileSync(filePath, normalized, 'utf-8');
@@ -61,8 +75,8 @@ export function setAdminPin(newPin: string): boolean {
   }
 }
 
-export function verifyAdminPin(candidatePin: unknown): boolean {
-  const currentPin = getAdminPin();
+export async function verifyAdminPin(candidatePin: unknown): Promise<boolean> {
+  const currentPin = await getAdminPin();
   const normalizedCandidate = normalizePin(candidatePin);
   if (!normalizedCandidate || normalizedCandidate.length === 0) {
     return false;

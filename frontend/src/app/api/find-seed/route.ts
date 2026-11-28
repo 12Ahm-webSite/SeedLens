@@ -129,7 +129,7 @@ export async function POST(req: Request) {
     const searchTimeMs = Date.now() - startTime;
     cResult.searchTimeMs = searchTimeMs;
     try {
-      recordFind(params.preset || 'custom', params.version, cResult.seed, searchTimeMs);
+      await recordFind(params.preset || 'custom', params.version, cResult.seed, searchTimeMs);
     } catch {
       // Non-blocking
     }

@@ -7,7 +7,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const pin = searchParams.get('pin') || req.headers.get('x-admin-pin');
 
-    if (!verifyAdminPin(pin)) {
+    if (!(await verifyAdminPin(pin))) {
       await new Promise((resolve) => setTimeout(resolve, 600));
       return NextResponse.json(
         { error: 'Unauthorized: Invalid Admin PIN', authenticated: false },
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
       );
     }
 
-    const data = getAnalytics();
+    const data = await getAnalytics();
     return NextResponse.json({
       authenticated: true,
       data,
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     };
 
     if (action === 'verify') {
-      const isValid = verifyAdminPin(pin);
+      const isValid = await verifyAdminPin(pin);
       if (!isValid) {
         await new Promise((resolve) => setTimeout(resolve, 600));
       }
@@ -50,13 +50,13 @@ export async function POST(req: Request) {
     }
 
     if (action === 'track_visit') {
-      recordVisit(visitorHash, { edition });
+      await recordVisit(visitorHash, { edition });
       return NextResponse.json({ success: true });
     }
 
     if (action === 'change_pin') {
       const pinToCheck = currentPin || pin;
-      if (!verifyAdminPin(pinToCheck)) {
+      if (!(await verifyAdminPin(pinToCheck))) {
         await new Promise((resolve) => setTimeout(resolve, 600));
         return NextResponse.json(
           { error: 'رمز المرور الحالي غير صحيح (Current PIN is incorrect)' },
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
         );
       }
 
-      const saved = setAdminPin(normalizedNew);
+      const saved = await setAdminPin(normalizedNew);
       if (!saved) {
         return NextResponse.json(
           { error: 'فشل حفظ رمز المرور الجديد في النظام' },
@@ -87,11 +87,11 @@ export async function POST(req: Request) {
     }
 
     if (action === 'reset') {
-      if (!verifyAdminPin(pin)) {
+      if (!(await verifyAdminPin(pin))) {
         await new Promise((resolve) => setTimeout(resolve, 600));
         return NextResponse.json({ error: 'Unauthorized PIN for reset' }, { status: 401 });
       }
-      const freshData = resetAnalytics();
+      const freshData = await resetAnalytics();
       return NextResponse.json({ success: true, data: freshData });
     }
 
