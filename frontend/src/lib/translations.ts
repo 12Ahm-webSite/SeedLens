@@ -445,7 +445,7 @@ export const translations: Record<Locale, Translations> = {
     loadingStep1: 'تشغيل محاكي Cubiomes وتوليد التضاريس القطعية...',
     loadingStep2: 'اكتشاف حدود ومواقع الهياكل ضمن نطاق 10 آلاف بلوك...',
     loadingStep3: 'حساب التكتلات المكانية وقياسات الكثافة والأقطار...',
-    loadingStep4: 'تقييم معايير المواقع المفيدة v3.1 وإنشاء التوضيحات...',
+    loadingStep4: 'تقييم معايير المواقع المفيدة v4.5 وإنشاء التوضيحات...',
 
     // Error State
     errorTitle: 'فشل التحليل',
@@ -485,7 +485,7 @@ export const translations: Record<Locale, Translations> = {
     legendOcean: 'محيطات وأنهار',
 
     // Categories Section
-    categoriesSectionBadge: 'تصنيف v3.1 المحايد والمدقق',
+    categoriesSectionBadge: 'تصنيف v4.5 المحايد والمدقق',
     categoriesSectionTitle: 'فئات المجموعات الاستراتيجية',
     categoriesSectionDesc:
       'يقوم SeedLens بتقييم الهياكل وفق نماذج حسابية دقيقة لتوضيح الأهمية الفعلية لكل موقع للاعبين ومطوري العوالم.',
@@ -549,7 +549,7 @@ export const translations: Record<Locale, Translations> = {
     structTrailRuins: 'آثار المسار',
     structTrialChambers: 'غرف المحاكمة',
     discoveredPOIs: 'معالم العالم المكتشفة',
-    discoveredDesc: 'هياكل موثقة بيوميًا في العالم خارج تقييم Useful v3.1.',
+    discoveredDesc: 'هياكل موثقة بيوميًا في العالم خارج تقييم Useful v4.5.',
 
     // Landmarks & Scenic/Building Spots
     tabUsefulClusters: 'العناقيد الهيكلية',
@@ -799,7 +799,7 @@ export const translations: Record<Locale, Translations> = {
     loadingStep1: 'Initializing Cubiomes generator...',
     loadingStep2: 'Discovering structure generation bounds...',
     loadingStep3: 'Computing spatial clusters & density...',
-    loadingStep4: 'Evaluating v3.1 interesting locations & categories...',
+    loadingStep4: 'Evaluating v4.5 interesting locations & categories...',
 
     // Error State
     errorTitle: 'Analysis Failed',
@@ -839,7 +839,7 @@ export const translations: Record<Locale, Translations> = {
     legendOcean: 'Oceans & Rivers',
 
     // Categories Section
-    categoriesSectionBadge: 'v3.1 Calibrated Taxonomy',
+    categoriesSectionBadge: 'v4.5 Calibrated Taxonomy',
     categoriesSectionTitle: 'Cluster Categories',
     categoriesSectionDesc:
       'SeedLens evaluates structures against deterministic, mathematically calibrated archetypes so you know exactly why each location matters.',
@@ -859,7 +859,7 @@ export const translations: Record<Locale, Translations> = {
     step3Title: 'Spatial Clustering & Density',
     step3Desc:
       'Groups nearby structures within a 500m radius into multi-pass spatial clusters, calculating exact bounding diameters, closest pairwise distances, and point densities.',
-    step4Title: 'Useful v3.1 Category Evaluation',
+    step4Title: 'Useful v4.5 Category Evaluation',
     step4Desc:
       'Filters candidate clusters against rigorous strategic rules to identify Spawn Outposts, Trading Metropolises, Abyssal surface-to-deep links, and Mega-Hubs.',
 
@@ -904,7 +904,7 @@ export const translations: Record<Locale, Translations> = {
     structTrailRuins: 'Trail Ruins',
     structTrialChambers: 'Trial Chambers',
     discoveredPOIs: 'Discovered World POIs',
-    discoveredDesc: 'Biome-verified world landmarks outside Useful v3.1 evaluation.',
+    discoveredDesc: 'Biome-verified world landmarks outside Useful v4.5 evaluation.',
 
     // Landmarks & Scenic/Building Spots
     tabUsefulClusters: 'Useful Clusters',

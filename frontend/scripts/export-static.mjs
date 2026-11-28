@@ -7,6 +7,8 @@ const apiDir = path.join(rootDir, 'src', 'app', 'api');
 const tmpApiDir = path.join(rootDir, '.tmp-export-api');
 const mwFile = path.join(rootDir, 'src', 'middleware.ts');
 const tmpMwFile = path.join(rootDir, '.tmp-export-middleware.ts');
+const devTypesDir = path.join(rootDir, '.next', 'dev', 'types');
+const tmpDevTypesDir = path.join(rootDir, '.tmp-export-dev-types');
 const wasmJs = path.join(rootDir, 'public', 'wasm', 'seedlens_wasm.js');
 const wasmBin = path.join(rootDir, 'public', 'wasm', 'seedlens_wasm.wasm');
 const outDir = path.join(rootDir, 'out');
@@ -22,6 +24,9 @@ function restore() {
   }
   if (fs.existsSync(tmpMwFile) && !fs.existsSync(mwFile)) {
     fs.renameSync(tmpMwFile, mwFile);
+  }
+  if (fs.existsSync(tmpDevTypesDir) && !fs.existsSync(devTypesDir)) {
+    fs.renameSync(tmpDevTypesDir, devTypesDir);
   }
 }
 
@@ -41,6 +46,9 @@ try {
   }
   if (fs.existsSync(mwFile)) {
     fs.renameSync(mwFile, tmpMwFile);
+  }
+  if (fs.existsSync(devTypesDir)) {
+    fs.renameSync(devTypesDir, tmpDevTypesDir);
   }
 
   fs.rmSync(outDir, { recursive: true, force: true });
