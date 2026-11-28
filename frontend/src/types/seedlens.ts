@@ -83,6 +83,7 @@ export interface LandmarkSpot {
     | 'epic_clifftop'
     | 'prime_building_basin'
     | 'isolated_island'
+    | 'deep_chasm_lake'
     | 'pale_garden'
     | string;
   name_ar: string;
@@ -238,6 +239,7 @@ export interface WishlistMatchHighlight {
   buildingScore?: number;
   tpCommand: string;
   description: string;
+  descriptionEn?: string;
   primaryBiome?: string;
 }
 

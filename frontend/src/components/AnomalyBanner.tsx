@@ -76,6 +76,19 @@ export default function AnomalyBanner({
 
   const isAr = locale === 'ar';
 
+  // Strictly filter out natural terrain variances and statistical noise candidates
+  // The Glitch Banner is strictly reserved for genuine bugs, infinite loops, void dimensions, and 3D collisions!
+  const visibleAnomalies = anomalies.items.filter(
+    (an) =>
+      an.tier_name !== 'rare_generation' &&
+      an.subcategory !== 'abrupt_terrain_discontinuity' &&
+      an.category !== 'unclassified_outlier'
+  );
+
+  if (visibleAnomalies.length === 0) {
+    return null;
+  }
+
   const handleCopy = (id: number, cmd: string, e: React.MouseEvent) => {
     e.stopPropagation();
     navigator.clipboard.writeText(cmd);
@@ -85,7 +98,7 @@ export default function AnomalyBanner({
 
   return (
     <div className="mb-6 space-y-3">
-      {anomalies.items.map((an: WorldgenAnomaly) => {
+      {visibleAnomalies.map((an: WorldgenAnomaly) => {
         const title = isAr ? an.name_ar : an.name_en;
         const desc = isAr ? an.description_ar : an.description_en;
         const isCopied = copiedId === an.id;

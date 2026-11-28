@@ -219,8 +219,10 @@ export default function CommunityVaultModal({
             <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none font-mc-mono text-xs">
               {[
                 { id: 'all', label_ar: 'الكل', label_en: 'All' },
-                { id: 'glitch_anomaly', label_ar: '🌀 خوارق وقلتشات', label_en: '🌀 Glitch & Anomalies' },
                 { id: 'cherry_caldera', label_ar: '🌸 فوهات الكرز', label_en: '🌸 Cherry Caldera' },
+                { id: 'deep_chasm_lake', label_ar: '🌊 فوهات وقرى الأعماق', label_en: '🌊 Crater & Chasm' },
+                { id: 'mountain_crater', label_ar: '🏔️ قمم وفوهات جبلية', label_en: '🏔️ Mountain Craters' },
+                { id: 'glitch_anomaly', label_ar: '🌀 خوارق وقلتشات', label_en: '🌀 Glitch & Anomalies' },
                 { id: 'trading_metropolis', label_ar: '🏛️ العاصمة التجارية', label_en: '🏛️ Metropolis' },
                 { id: 'dungeon_raider', label_ar: '⚔️ صائد الأقبية', label_en: '⚔️ Dungeon Raider' },
                 { id: 'survival_island', label_ar: '🏝️ جزيرة نجاة', label_en: '🏝️ Survival Island' },

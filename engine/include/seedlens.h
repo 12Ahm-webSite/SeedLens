@@ -296,6 +296,7 @@ typedef struct {
     int highlight_building_score;
     char highlight_tp_command[80];
     char highlight_description[512];
+    char highlight_description_en[512];
     char highlight_primary_biome[64];
     int seeds_evaluated;
     double search_time_ms;

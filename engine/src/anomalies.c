@@ -751,7 +751,7 @@ int detect_unknown_outlier_anomalies(
         SeedLensAnomaly *an = &out_items[count++];
         memset(an, 0, sizeof(*an));
         an->id = count;
-        an->tier = ANOMALY_TIER_ANOMALY;
+        an->tier = ANOMALY_TIER_RARE_GENERATION;
         an->component = DISCOVERY_COMPONENT_UNKNOWN_ENGINE;
         an->validation_status = VALIDATION_STATUS_STATISTICAL_CANDIDATE;
         an->is_unclassified = 1;
@@ -759,8 +759,8 @@ int detect_unknown_outlier_anomalies(
         snprintf(an->subcategory, sizeof(an->subcategory), "statistical_%s_outlier", param_names[k]);
         snprintf(an->severity, sizeof(an->severity), z > 4.5 ? "extreme" : "rare");
 
-        snprintf(an->name_ar, sizeof(an->name_ar), "ظاهرة تضاريس متطرفة غير مصنفة (شذوذ %s)", param_names_ar[k]);
-        snprintf(an->name_en, sizeof(an->name_en), "Unclassified Statistical Outlier (%s Anomaly)", param_names[k]);
+        snprintf(an->name_ar, sizeof(an->name_ar), "تضاريس شديدة التباين (تباين إقليمي في %s)", param_names_ar[k]);
+        snprintf(an->name_en, sizeof(an->name_en), "High-Variance Regional Terrain (%s Divergence)", param_names[k]);
 
         an->x = xs[i];
         an->y = (k == 4 && samples[i][k] > (int64_t)mean[k]) ? 130 : 70;
@@ -793,10 +793,10 @@ int detect_unknown_outlier_anomalies(
         snprintf(an->tags[3], sizeof(an->tags[3]), "اكتشاف_ذكي");
 
         snprintf(an->description_ar, sizeof(an->description_ar),
-            "تضاريس شاذة إحصائياً تشذ عن طبيعة العالم المحيط بها بأكثر من %.1f انحراف معياري في معيار %s، مما يخلق تضاريس متباينة للغاية وغير مألوفة عند هذه الإحداثيات.",
+            "تضاريس جغرافية متطرفة تشذ إقليمياً بأكثر من %.1f انحراف معياري في معيار %s؛ تكوين تضاريسي متباين ودراماتيكي يمنح إطلالات سينمائية مميزة وتحديات بناء صعبة.",
             z, param_names_ar[k]);
         snprintf(an->description_en, sizeof(an->description_en),
-            "Statistically anomalous generation deviating by %.2f standard deviations in %s from surrounding regional climate baselines.",
+            "Extreme terrain formation with high regional variance of %.2f standard deviations in %s, offering dramatic scenic vistas and challenging terrain for building.",
             z, param_names[k]);
 
         validate_and_classify_anomaly(an, seed, profile);

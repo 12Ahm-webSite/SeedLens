@@ -33,6 +33,7 @@ import {
 import WaypointsModal from '@/components/WaypointsModal';
 import PostcardModal from '@/components/PostcardModal';
 import { isBookmarked, saveBookmark, removeBookmark } from '@/lib/bookmarks';
+import communitySeedsData from '@/data/community_seeds.json';
 
 interface AnalysisResultsProps {
   data: AnalyzeSuccessResponse;
@@ -62,9 +63,17 @@ export default function AnalysisResults({
 
   const { seed, minecraft_version, summary, clusters, search, discovery, landmarks, anomalies } = data;
 
-  // Default to landmarks tab if clusters is empty but landmarks exist
+  const getPreferredDefaultTab = (): 'clusters' | 'landmarks' | 'all' => {
+    if (clusters.length === 0) return 'landmarks';
+    const topLm = landmarks?.spots?.[0];
+    if (topLm && topLm.scenic_score >= 94 && topLm.distance_to_spawn <= 650) {
+      return 'all';
+    }
+    return 'clusters';
+  };
+
   const [activeMainTab, setActiveMainTab] = useState<'clusters' | 'landmarks' | 'all'>(
-    clusters.length > 0 ? 'clusters' : 'landmarks'
+    getPreferredDefaultTab
   );
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [activeLandmarkCategory, setActiveLandmarkCategory] = useState<string>('All');
@@ -74,10 +83,16 @@ export default function AnalysisResults({
   const [showWaypointsModal, setShowWaypointsModal] = useState(false);
   const [showPostcardModal, setShowPostcardModal] = useState(false);
   const [bookmarked, setBookmarked] = useState<boolean>(false);
+  const [copiedHighlightTp, setCopiedHighlightTp] = useState<string | null>(null);
 
   React.useEffect(() => {
     setBookmarked(isBookmarked(String(seed)));
-  }, [seed]);
+    setActiveMainTab(getPreferredDefaultTab());
+    setActiveCategory('All');
+    setActiveLandmarkCategory('All');
+    setSelectedClusterId(null);
+    setSelectedLandmarkId(null);
+  }, [seed, minecraft_version]);
 
   const handleToggleBookmark = () => {
     if (bookmarked) {
@@ -204,6 +219,8 @@ export default function AnalysisResults({
         return locale === 'ar' ? 'فوهة كرز جبلية' : 'Cherry Caldera';
       case 'cherry_grove':
         return locale === 'ar' ? 'بستان كرز' : 'Cherry Grove';
+      case 'deep_chasm_lake':
+        return locale === 'ar' ? 'فوهة وبحيرة عميقة' : 'Caldera Lake & Chasm';
       case 'mountain_crater':
         return locale === 'ar' ? 'فوهة جبلية' : 'Mountain Crater';
       case 'epic_clifftop':
@@ -215,8 +232,87 @@ export default function AnalysisResults({
       case 'pale_garden':
         return locale === 'ar' ? 'حديقة شاحبة' : 'Pale Garden';
       default:
-        return category.replace('_', ' ');
+        return category.replace(/_/g, ' ');
     }
+  };
+
+  const curatedSeedInfo = useMemo(
+    () => communitySeedsData.find((c) => c.seed === String(seed)) || null,
+    [seed]
+  );
+
+  const keyNearbyStructures = useMemo(() => {
+    if (!discovery?.structures) return [];
+    const priorityTypes = [
+      'Woodland Mansion',
+      'Ancient City',
+      'Trial Chambers',
+      'Village',
+      'Pillager Outpost',
+      'Ocean Monument',
+    ];
+    const picked: { type: string; x: number; z: number; dist: number; labelAr: string }[] = [];
+    const labelMap: Record<string, string> = {
+      'Woodland Mansion': 'قصر الغابة',
+      'Ancient City': 'مدينة قديمة',
+      'Trial Chambers': 'غرف محاكمة',
+      'Village': 'قرية',
+      'Pillager Outpost': 'مخفر اللصوص',
+      'Ocean Monument': 'معبد المحيط',
+    };
+    for (const pType of priorityTypes) {
+      const matches = discovery.structures
+        .filter((s) => s.type === pType && s.viability_status !== 'terrain_unlikely')
+        .sort((a, b) => a.distance_to_spawn - b.distance_to_spawn);
+      if (matches.length > 0 && matches[0].distance_to_spawn <= 1600) {
+        picked.push({
+          type: pType,
+          x: matches[0].x,
+          z: matches[0].z,
+          dist: Math.round(matches[0].distance_to_spawn),
+          labelAr: labelMap[pType] || pType,
+        });
+      }
+    }
+    return picked.slice(0, 4);
+  }, [discovery]);
+
+  const seedStrengthBonusNote = useMemo(() => {
+    const notesAr: string[] = [];
+    const notesEn: string[] = [];
+    let minVillageDist = Infinity;
+    let closeAncientCities = 0;
+
+    for (const c of clusters) {
+      for (const s of c.structures || []) {
+        if (s.type === 'Village' && s.distance_to_spawn <= 700 && s.distance_to_spawn < minVillageDist) {
+          minVillageDist = s.distance_to_spawn;
+        }
+        if (s.type === 'Ancient City' && s.distance_to_spawn <= 500) {
+          closeAncientCities++;
+        }
+      }
+    }
+
+    if (minVillageDist < Infinity) {
+      notesAr.push(`أقرب قرية على بُعد ${Math.round(minVillageDist)}م`);
+      notesEn.push(`Village ${Math.round(minVillageDist)}m from spawn`);
+    }
+    if (closeAncientCities > 0) {
+      notesAr.push(closeAncientCities === 1 ? 'مدينة قديمة قرب البداية' : `${closeAncientCities} مدن قديمة قرب البداية`);
+      notesEn.push(`${closeAncientCities} Ancient ${closeAncientCities === 1 ? 'City' : 'Cities'} near spawn`);
+    }
+
+    if (notesAr.length === 0) return null;
+    return locale === 'ar'
+      ? `قوة إضافية للبداية: ${notesAr.join(' · ')}`
+      : `Seed Spawn Strength: ${notesEn.join(' · ')}`;
+  }, [clusters, locale]);
+
+  const copyHighlightTp = (cmd: string) => {
+    navigator.clipboard.writeText(cmd);
+    setCopiedHighlightTp(cmd);
+    setTimeout(() => setCopiedHighlightTp(null), 1800);
   };
 
   const spX = data.world_spawn?.x ?? 0;
@@ -364,49 +460,136 @@ export default function AnalysisResults({
       {/* Worldgen Anomalies & Glitched Phenomena Banner (v4.5) */}
       <AnomalyBanner anomalies={anomalies} edition={edition} />
 
-      {/* Prominent Callout Banner for Scenic & Building Spots */}
-      {landmarks && landmarks.spot_count > 0 && (
-        <div className="mb-5 p-3.5 bg-gradient-to-r from-[#2A4413]/30 via-[#5B8731]/15 to-[#EC4899]/25 border-2 border-[#5B8731] dark:border-[#89BD44] shadow-[2px_2px_0_rgba(0,0,0,0.3)] flex flex-wrap items-center justify-between gap-3 animate-fade-in">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-[#EC4899] border-2 border-[#F472B6] border-b-[#831843] border-r-[#831843] flex items-center justify-center text-white shadow-[1px_1px_0_#000] shrink-0">
-              <Sparkles className="w-5 h-5 text-[#FDE047]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mc-heading text-sm sm:text-base text-[#1E1E1E] dark:text-[#F1F5F9] font-bold">
-                  {locale === 'ar'
-                    ? `✨ تم اكتشاف ${landmarks.spot_count} موقعاً استثنائياً للبناء والمناظر الطبيعية الخلابة!`
-                    : `✨ Found ${landmarks.spot_count} exceptional prime building spots & scenic landscapes!`}
-                </span>
-                <span className="bg-[#EC4899] text-white text-[10px] font-mc-mono px-1.5 py-0.5 font-bold uppercase shadow-[1px_1px_0_rgba(0,0,0,0.2)]">
-                  v4.5
-                </span>
+      {/* Seed Executive Summary: Explains WHY this specific seed is special right at the top */}
+      {(curatedSeedInfo || (landmarks && landmarks.spot_count > 0) || keyNearbyStructures.length > 0) && (
+        <div className="mb-5 p-4 bg-gradient-to-br from-[#2A4413]/25 via-[#1C1F26]/5 to-[#EC4899]/15 dark:from-[#1B2A14] dark:via-[#191D26] dark:to-[#2D1529] border-2 border-[#5B8731] dark:border-[#89BD44] shadow-[2px_2px_0_rgba(0,0,0,0.3)] space-y-3 animate-fade-in">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 bg-[#EC4899] border-2 border-[#F472B6] border-b-[#831843] border-r-[#831843] flex items-center justify-center text-white shadow-[1px_1px_0_#000] shrink-0 mt-0.5">
+                <Sparkles className="w-5 h-5 text-[#FDE047]" />
               </div>
-              <p className="text-xs text-[#444444] dark:text-[#CBD5E1] mt-0.5 font-medium">
-                {locale === 'ar'
-                  ? 'فوهات كرز جبلية، أحواض بناء مستوية، جبال محصنة طبيعياً، وجزر نجاة جاهزة لاستقرارك مع أوامر انتقال /tp مباشرة.'
-                  : 'Cherry calderas, flat building basins, fortified mountain crater rings, and survival islands with direct /tp commands.'}
-              </p>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-mc-heading text-sm sm:text-base text-[#1E1E1E] dark:text-[#F1F5F9] font-bold">
+                    {curatedSeedInfo
+                      ? (locale === 'ar' ? curatedSeedInfo.title_ar : curatedSeedInfo.title_en)
+                      : landmarks?.spots?.[0]
+                        ? (locale === 'ar'
+                            ? `أبرز ما يميز هذه البذرة: ${landmarks.spots[0].name_ar}`
+                            : `Seed Highlight: ${landmarks.spots[0].name_en}`)
+                        : (locale === 'ar' ? 'ملخص تشخيص البذرة' : 'Seed Diagnostic Summary')}
+                  </h3>
+                  {landmarks?.spots?.[0] && (
+                    <span className="bg-[#EC4899] text-white text-[10px] font-mc-mono px-1.5 py-0.5 font-bold">
+                      {locale === 'ar'
+                        ? `الجمال ${landmarks.spots[0].scenic_score}% · البناء ${landmarks.spots[0].building_score}%`
+                        : `Scenic ${landmarks.spots[0].scenic_score}% · Build ${landmarks.spots[0].building_score}%`}
+                    </span>
+                  )}
+                  {curatedSeedInfo && (
+                    <span className="bg-[#0284C7] text-white text-[10px] font-mc-mono px-1.5 py-0.5 font-bold">
+                      {curatedSeedInfo.edition_parity}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-xs sm:text-sm text-[#2E2E2E] dark:text-[#E2E8F0] mt-1 leading-relaxed font-medium">
+                  {curatedSeedInfo
+                    ? (locale === 'ar' ? curatedSeedInfo.highlight_ar : curatedSeedInfo.highlight_en)
+                    : landmarks?.spots?.[0]
+                      ? (locale === 'ar' ? landmarks.spots[0].description_ar : landmarks.spots[0].description_en)
+                      : (locale === 'ar'
+                          ? `تضم هذه البذرة ${clusters.length} تجمعات هيكلية مفيدة قريبة من نقطة البداية.`
+                          : `This seed features ${clusters.length} useful structural clusters near spawn.`)}
+                </p>
+
+                {curatedSeedInfo && landmarks?.spots?.[0] && (
+                  <p className="text-xs text-[#555555] dark:text-[#94A3B8] mt-1 leading-relaxed">
+                    <strong className="text-[#5B8731] dark:text-[#89BD44]">
+                      {locale === 'ar' ? 'رصد المحرك الثلاثي الأبعاد:' : '3D Engine Verification:'}{' '}
+                    </strong>
+                    {locale === 'ar' ? landmarks.spots[0].description_ar : landmarks.spots[0].description_en}
+                  </p>
+                )}
+
+                {seedStrengthBonusNote && (
+                  <p className="text-[11px] font-mc-mono text-[#5B8731] dark:text-[#89BD44] font-bold mt-1">
+                    ✦ {seedStrengthBonusNote}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {landmarks?.spots?.[0] && (
+                <button
+                  type="button"
+                  onClick={() => copyHighlightTp(landmarks.spots[0].teleport_command)}
+                  className="px-3 py-1.5 mc-button font-mc-mono text-xs font-bold text-[#1E1E1E] dark:text-[#FADB44] flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedHighlightTp === landmarks.spots[0].teleport_command ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#17B85E]" />
+                      <span>{locale === 'ar' ? 'تم النسخ!' : 'Copied!'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span dir="ltr">{landmarks.spots[0].teleport_command}</span>
+                    </>
+                  )}
+                </button>
+              )}
+              {landmarks && landmarks.spot_count > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveMainTab('landmarks')}
+                  className={`px-3.5 py-1.5 font-mc-heading text-xs uppercase font-bold transition-all cursor-pointer flex items-center gap-1.5 ${activeMainTab === 'landmarks'
+                      ? 'bg-[#EC4899] text-white shadow-[1px_1px_0_#831843]'
+                      : 'mc-btn-green'
+                    }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#FDE047]" />
+                  <span>
+                    {locale === 'ar' ? `كل المعالم (${landmarks.spot_count})` : `All Spots (${landmarks.spot_count})`}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveMainTab('landmarks')}
-              className={`px-3.5 py-1.5 font-mc-heading text-xs uppercase font-bold transition-all cursor-pointer flex items-center gap-1.5 ${activeMainTab === 'landmarks'
-                  ? 'bg-[#EC4899] text-white shadow-[1px_1px_0_#831843]'
-                  : 'mc-btn-green'
-                }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#FDE047]" />
-              <span>
-                {activeMainTab === 'landmarks'
-                  ? (locale === 'ar' ? 'أنت تستعرضها حالياً' : 'Currently Viewing')
-                  : (locale === 'ar' ? 'استعراض أماكن البناء الآن' : 'Explore Building Spots Now')}
+          {/* Nearest Key Structures Strip */}
+          {keyNearbyStructures.length > 0 && (
+            <div className="pt-2.5 border-t border-[#7B7B7B]/25 flex flex-wrap items-center gap-2 text-[11px] font-mc-mono">
+              <span className="font-bold text-[#555555] dark:text-[#94A3B8]">
+                {locale === 'ar' ? 'أقرب الهياكل للـ Spawn:' : 'Nearest Key Structures:'}
               </span>
-            </button>
-          </div>
+              {keyNearbyStructures.map((st) => {
+                const stTp = `/tp ${st.x} ~ ${st.z}`;
+                return (
+                  <button
+                    key={`${st.type}-${st.x}-${st.z}`}
+                    type="button"
+                    onClick={() => copyHighlightTp(stTp)}
+                    title={locale === 'ar' ? `انقر لنسخ ${stTp}` : `Click to copy ${stTp}`}
+                    className="px-2 py-0.5 bg-black/10 dark:bg-black/35 hover:bg-[#5B8731]/20 border border-[#7B7B7B]/30 text-[#1E1E1E] dark:text-[#E2E8F0] flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <span className="font-bold text-[#5B8731] dark:text-[#89BD44]">
+                      {locale === 'ar' ? st.labelAr : st.type}
+                    </span>
+                    <span className="text-[#666666] dark:text-[#94A3B8]">
+                      ({st.dist}{locale === 'ar' ? 'م' : 'm'})
+                    </span>
+                    {copiedHighlightTp === stTp ? (
+                      <Check className="w-3 h-3 text-[#17B85E]" />
+                    ) : (
+                      <Copy className="w-3 h-3 opacity-70" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

@@ -114,6 +114,22 @@ void generate_explanation_internal(
     size_t out_buf_size
 );
 
+int sample_surface_height_and_biome(
+    const Generator *g,
+    int block_x,
+    int block_z,
+    float *out_y
+);
+
+int evaluate_landmark_point(
+    const Generator *g,
+    const VersionProfile *profile,
+    int x,
+    int z,
+    const char *filter_category,
+    SeedLensLandmark *out_spot
+);
+
 int collect_landmarks_internal(
     uint64_t seed,
     const VersionProfile *profile,

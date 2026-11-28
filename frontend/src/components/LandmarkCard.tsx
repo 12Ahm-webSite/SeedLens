@@ -93,6 +93,15 @@ export default function LandmarkCard({
           badgeBorder: 'border-[#BAE6FD] dark:border-[#075985]',
           accent: '#0284C7',
         };
+      case 'deep_chasm_lake':
+        return {
+          icon: <Compass className="w-4 h-4 text-[#06B6D4]" />,
+          border: 'border-[#0891B2]',
+          badgeBg: 'bg-[#ECFEFF] dark:bg-[#164E63]',
+          badgeText: 'text-[#0E7490] dark:text-[#22D3EE]',
+          badgeBorder: 'border-[#A5F3FC] dark:border-[#155E75]',
+          accent: '#06B6D4',
+        };
       case 'pale_garden':
       default:
         return {
@@ -107,6 +116,89 @@ export default function LandmarkCard({
   };
 
   const theme = getCategoryTheme(landmark.category);
+
+  const getCategoryLabel = (cat: string) => {
+    const arMap: Record<string, string> = {
+      cherry_caldera: 'فوهة الكرز',
+      cherry_grove: 'بستان كرز',
+      deep_chasm_lake: 'بحيرة فوهة عميقة',
+      mountain_crater: 'فوهة جبلية',
+      epic_clifftop: 'جرف شاهق',
+      prime_building_basin: 'حوض بناء مستوٍ',
+      isolated_island: 'جزيرة نجاة',
+      pale_garden: 'حديقة شاحبة',
+    };
+    const enMap: Record<string, string> = {
+      cherry_caldera: 'Cherry Caldera',
+      cherry_grove: 'Cherry Grove',
+      deep_chasm_lake: 'Caldera Lake',
+      mountain_crater: 'Mountain Crater',
+      epic_clifftop: 'Epic Clifftop',
+      prime_building_basin: 'Building Basin',
+      isolated_island: 'Survival Island',
+      pale_garden: 'Pale Garden',
+    };
+    return (isAr ? arMap[cat] : enMap[cat]) || cat.replace(/_/g, ' ');
+  };
+
+  const translateBiomeName = (b: string) => {
+    if (!isAr) return b.replace(/_/g, ' ');
+    const bMap: Record<string, string> = {
+      plains: 'سهول خضراء',
+      sunflower_plains: 'سهول دوار الشمس',
+      meadow: 'مروج جبلية',
+      cherry_grove: 'أزهار الكرز',
+      river: 'نهر',
+      frozen_river: 'نهر متجمد',
+      frozen_peaks: 'قمم متجمدة',
+      jagged_peaks: 'قمم مسننة',
+      stony_peaks: 'قمم صخرية',
+      snowy_slopes: 'منحدرات ثلجية',
+      grove: 'أجمات جبلية',
+      forest: 'غابة',
+      flower_forest: 'غابة زهور',
+      birch_forest: 'غابة بتولا',
+      ocean: 'محيط',
+      deep_ocean: 'محيط عميق',
+      beach: 'شاطئ',
+      pale_garden: 'الحديقة الشاحبة',
+    };
+    return bMap[b] || b.replace(/_/g, ' ');
+  };
+
+  const translateTagName = (tag: string) => {
+    if (!isAr) return `#${tag.replace(/_/g, ' ')}`;
+    const tMap: Record<string, string> = {
+      cherry_blossom: '#أزهار_الكرز',
+      caldera_bowl: '#فوهة_حوضية',
+      caldera_lake: '#بحيرة_فوهة',
+      scenic_valley: '#وادي_خلاب',
+      mountain_ring: '#طوق_جبلي',
+      enclosed_basin: '#حوض_محاصر',
+      cherry_rim: '#حافة_كرز',
+      deep_sinkhole: '#فوهة_عميقة',
+      hardcore_build: '#بناء_شاق',
+      crater_village: '#قرية_بالفوهة',
+      ruined_portal: '#بوابة_نذر_قريبة',
+      nearby_mansion: '#قصر_الغابة_قريب',
+      pillager_outpost: '#مخفر_اللصوص',
+      flat_terrain: '#أرض_مستوية',
+      waterfront: '#واجهة_مائية',
+      fertile: '#تربة_خصبة',
+      crater_ring: '#حلقة_جبلية',
+      secluded_valley: '#وادي_معزول',
+      natural_fortress: '#حصن_طبيعي',
+      extreme_drop: '#انحدار_سحيق',
+      panoramic_peak: '#إطلالة_بانورامية',
+      cliff_base: '#حافة_جرف',
+      isolated: '#منعزل',
+      ocean_sanctuary: '#ملاذ_بحري',
+      island_survival: '#نجاة_بالجزيرة',
+      pale_garden: '#حديقة_شاحبة',
+      highland: '#مرتفعات',
+    };
+    return tMap[tag] || `#${tag.replace(/_/g, ' ')}`;
+  };
 
   return (
     <div
@@ -159,7 +251,7 @@ export default function LandmarkCard({
           <span
             className={`font-mc-mono text-[10px] uppercase font-bold px-2 py-0.5 border ${theme.badgeBg} ${theme.badgeText} ${theme.badgeBorder} shrink-0`}
           >
-            {landmark.category.replace('_', ' ')}
+            {getCategoryLabel(landmark.category)}
           </span>
         </div>
       </div>
@@ -187,14 +279,14 @@ export default function LandmarkCard({
       {/* Biomes */}
       <div className="flex flex-wrap items-center gap-1.5 mb-2 font-mc-mono text-[10px]">
         <span className="px-1.5 py-0.5 bg-[#5B8731]/15 text-[#3E651E] dark:text-[#84CC16] border border-[#5B8731]/30 font-bold">
-          📍 {landmark.primary_biome}
+          📍 {translateBiomeName(landmark.primary_biome)}
         </span>
         {landmark.surrounding_biomes.map((b, idx) => (
           <span
             key={idx}
             className="px-1.5 py-0.5 bg-[#8B8B8B]/10 dark:bg-[#333842]/40 text-[#4E4E4E] dark:text-[#94A3B8] border border-[#7B7B7B]/20"
           >
-            {b}
+            {translateBiomeName(b)}
           </span>
         ))}
       </div>
@@ -207,7 +299,7 @@ export default function LandmarkCard({
               key={idx}
               className="px-1.5 py-0.5 bg-[#866043]/15 text-[#866043] dark:text-[#FADB44] border border-[#866043]/30 font-bold"
             >
-              #{tag.replace(/_/g, ' ')}
+              {translateTagName(tag)}
             </span>
           ))}
         </div>

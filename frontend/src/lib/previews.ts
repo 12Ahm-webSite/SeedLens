@@ -44,6 +44,11 @@ const LANDMARK_PREVIEWS: Record<string, { path: string; ar: string; en: string }
     ar: 'غابة الحديقة الباهتة والبلوط الشاحب (1.21.4)',
     en: 'Pale Garden biome and pale oak canopy',
   },
+  deep_chasm_lake: {
+    path: '/previews/landmarks/epic_clifftop.webp',
+    ar: 'فوهة الهاوية السحيقة وبحيرة الأعماق الهابطة للديب سليت',
+    en: 'Abyssal Chasm Lake plunging into deepslate',
+  },
 };
 
 const STRUCTURE_PREVIEWS: Record<string, { path: string; ar: string; en: string }> = {

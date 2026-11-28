@@ -78,6 +78,10 @@ function getLandmarkIconHtml(category: string): string {
     bg = '#0369A1';
     border = '#38BDF8';
     symbol = '🏝️';
+  } else if (category === 'deep_chasm_lake') {
+    bg = '#0E7490';
+    border = '#22D3EE';
+    symbol = '🌊';
   } else if (category === 'pale_garden') {
     bg = '#334155';
     border = '#94A3B8';

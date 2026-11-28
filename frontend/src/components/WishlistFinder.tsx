@@ -29,10 +29,7 @@ import type {
   PlaystylePresetId,
   WishlistQuery,
   WishlistMatchResult,
-  SeedLensResult,
 } from '@/types/seedlens';
-import WaypointsModal from '@/components/WaypointsModal';
-import PostcardModal from '@/components/PostcardModal';
 
 interface WishlistFinderProps {
   selectedVersion: string;
@@ -63,143 +60,22 @@ export default function WishlistFinder({
   );
   const [copiedSeed, setCopiedSeed] = useState(false);
   const [copiedTp, setCopiedTp] = useState(false);
-  const [showWaypointsModal, setShowWaypointsModal] = useState(false);
-  const [showPostcardModal, setShowPostcardModal] = useState(false);
-
-  const synthesizedResult: SeedLensResult | null = matchResult
-    ? {
-        seed: matchResult.seed,
-        minecraft_version: matchResult.version,
-        world_spawn: { x: 0, z: 0 },
-        search: { min_x: -5000, max_x: 5000, min_z: -5000, max_z: 5000 },
-        summary: { total_clusters: 1, useful_clusters: 1 },
-        clusters:
-          matchResult.highlightType === 'cluster'
-            ? [
-                {
-                  id: 1,
-                  primary_category: matchResult.highlight.category,
-                  categories: [matchResult.highlight.category],
-                  center: { x: matchResult.highlight.x, z: matchResult.highlight.z },
-                  cluster: {
-                    count: 3,
-                    type_count: 2,
-                    diameter: 450,
-                    closest_pair: 120,
-                    nearest_spawn: matchResult.highlight.distance,
-                    density: 0.00002,
-                  },
-                  structures_summary: [],
-                  structures: [],
-                  explanation: matchResult.highlight.description,
-                },
-              ]
-            : [],
-        landmarks:
-          matchResult.highlightType === 'landmark'
-            ? {
-                total_found: 1,
-                spot_count: 1,
-                spots: [
-                  {
-                    id: 1,
-                    category: matchResult.highlight.category,
-                    name_ar: matchResult.highlight.name,
-                    name_en: matchResult.highlight.name,
-                    x: matchResult.highlight.x,
-                    y: matchResult.highlight.y || 64,
-                    z: matchResult.highlight.z,
-                    distance_to_spawn: matchResult.highlight.distance,
-                    primary_biome: matchResult.highlight.primaryBiome || 'Plains',
-                    surrounding_biomes: [],
-                    scenic_score: matchResult.highlight.scenicScore ?? 80,
-                    building_score: matchResult.highlight.buildingScore ?? 80,
-                    tags: [],
-                    teleport_command: matchResult.highlight.tpCommand,
-                    description_ar: matchResult.highlight.description,
-                    description_en: matchResult.highlight.description,
-                  },
-                ],
-              }
-            : undefined,
-        discovery:
-          matchResult.highlightType === 'discovery'
-            ? {
-                total_discovered: 1,
-                by_type: { [matchResult.highlight.category]: 1 },
-                structures: [
-                  {
-                    type: matchResult.highlight.category,
-                    x: matchResult.highlight.x,
-                    z: matchResult.highlight.z,
-                    distance_to_spawn: matchResult.highlight.distance,
-                    viability_status: 'biome_viable',
-                  },
-                ],
-              }
-            : undefined,
-        anomalies:
-          matchResult.highlightType === 'anomaly'
-            ? {
-                total_found: 1,
-                anomaly_count: 1,
-                verified_glitch_count: 1,
-                anomaly_tier_count: 0,
-                rare_generation_count: 0,
-                unclassified_count: 0,
-                items: [
-                  {
-                    id: 1,
-                    discovery_uuid: '00000000-0000-4000-8000-000000000001',
-                    tier: 4,
-                    tier_name: 'verified_glitch',
-                    category: matchResult.highlight.category,
-                    subcategory: 'highlight_anomaly',
-                    severity: 'legendary',
-                    name_ar: matchResult.highlight.name,
-                    name_en: matchResult.highlight.name,
-                    x: matchResult.highlight.x,
-                    y: matchResult.highlight.y || 64,
-                    z: matchResult.highlight.z,
-                    distance_to_spawn: matchResult.highlight.distance,
-                    dimension: 'overworld',
-                    edition_support: 'java_exclusive',
-                    tested_version: matchResult.version,
-                    axis: 'x_axis',
-                    component: 1,
-                    component_name: 'anomaly_hunter',
-                    validation_status: 3,
-                    validation_status_name: 'verified',
-                    is_unclassified: false,
-                    outlier_metric: '',
-                    confidence_score: 100,
-                    rarity_estimate: 0.000001,
-                    technical_evidence: 'Verified worldgen anomaly match from discovery catalog',
-                    tags: ['قلتش_نادر', 'توليد_استثنائي'],
-                    teleport_command: matchResult.highlight.tpCommand,
-                    description_ar: matchResult.highlight.description,
-                    description_en: matchResult.highlight.description,
-                  },
-                ],
-              }
-            : undefined,
-      }
-    : null;
 
   // Version features
   const features = getVersionFeatures(selectedVersion);
 
   // Automatically adapt selected filters when user switches Minecraft version
   useEffect(() => {
-    // If user selected cherry caldera on 1.18 or 1.19, adapt to mountain crater
     if (!features.hasCherryGroves && landmarkType === 'cherry_caldera') {
       setLandmarkType('mountain_crater');
     }
-    // If user selected abyssal hub on 1.18, adapt to trading metropolis
+    if (!features.hasPaleGarden && landmarkType === 'pale_garden') {
+      setLandmarkType(features.hasCherryGroves ? 'cherry_caldera' : 'mountain_crater');
+    }
     if (!features.hasAncientCity && clusterCategory === 'abyssal_hub') {
       setClusterCategory('trading_metropolis');
     }
-  }, [selectedVersion, features.hasCherryGroves, features.hasAncientCity, landmarkType, clusterCategory]);
+  }, [selectedVersion, features.hasCherryGroves, features.hasPaleGarden, features.hasAncientCity, landmarkType, clusterCategory]);
 
   // Apply playstyle presets dynamically based on the active version
   const handleSelectPreset = (preset: PlaystylePresetId) => {
@@ -371,7 +247,7 @@ export default function WishlistFinder({
       role: t.presetEconomyMogulRole,
       desc: t.presetEconomyMogulDesc,
       icon: Coins,
-      badge: 'Metropolis (4+ Villages)',
+      badge: 'Metropolis (2-3+ Close Villages)',
       colorClass: 'border-[#D49B1E] hover:border-[#FADB44] bg-[#D49B1E]/10',
       activeClass:
         'border-[#FADB44] bg-[#D49B1E]/20 shadow-[0_0_15px_rgba(212,155,30,0.35)]',
@@ -470,7 +346,7 @@ export default function WishlistFinder({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {presetsConfig.map((p) => {
             const Icon = p.icon;
             const isSelected = activePreset === p.id;
@@ -527,63 +403,43 @@ export default function WishlistFinder({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-          {/* Scenic Slider */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-medium">
-              <span className="text-[#333] dark:text-[#CBD5E1]">
-                {t.minScenicScore}
-              </span>
-              <span className="font-mc-mono font-bold px-2 py-0.5 rounded bg-[#EC4899]/20 text-[#EC4899] border border-[#EC4899]/30">
-                {minScenicScore}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="5"
-              value={minScenicScore}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          {/* Scenic Tier */}
+          <div className="space-y-1.5">
+            <label className="text-xs text-[#333] dark:text-[#CBD5E1] font-medium block">
+              {t.minScenicScore}
+            </label>
+            <select
+              value={minScenicScore >= 90 ? 90 : minScenicScore >= 75 ? 75 : 0}
               onChange={(e) => {
                 setMinScenicScore(Number(e.target.value));
                 handleCustomChange();
               }}
-              className="w-full accent-[#EC4899] cursor-pointer"
-            />
-            <div className="flex justify-between text-[10px] text-[#777] font-mc-mono">
-              <span>0%</span>
-              <span>50%</span>
-              <span>100%</span>
-            </div>
+              className="w-full bg-[#E5E5E5] dark:bg-[#1E1F24] border border-[#9E9E9E] dark:border-[#444] text-[#1E1E1E] dark:text-[#F1F5F9] text-xs rounded px-3 py-2 font-medium focus:outline-none focus:border-[#EC4899]"
+            >
+              <option value={0}>{locale === 'ar' ? 'أي درجة جمال (0%+)' : 'Any Scenic (0%+)'}</option>
+              <option value={75}>{locale === 'ar' ? 'ممتاز ومميز (75%+)' : 'Great Vista (75%+)'}</option>
+              <option value={90}>{locale === 'ar' ? 'أسطوري وسينمائي (90%+)' : 'Legendary Vista (90%+)'}</option>
+            </select>
           </div>
 
-          {/* Building Slider */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-medium">
-              <span className="text-[#333] dark:text-[#CBD5E1]">
-                {t.minBuildingScore}
-              </span>
-              <span className="font-mc-mono font-bold px-2 py-0.5 rounded bg-[#5B8731]/20 text-[#5B8731] dark:text-[#89BD44] border border-[#5B8731]/30">
-                {minBuildingScore}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="5"
-              value={minBuildingScore}
+          {/* Building Tier */}
+          <div className="space-y-1.5">
+            <label className="text-xs text-[#333] dark:text-[#CBD5E1] font-medium block">
+              {t.minBuildingScore}
+            </label>
+            <select
+              value={minBuildingScore >= 90 ? 90 : minBuildingScore >= 75 ? 75 : 0}
               onChange={(e) => {
                 setMinBuildingScore(Number(e.target.value));
                 handleCustomChange();
               }}
-              className="w-full accent-[#5B8731] cursor-pointer"
-            />
-            <div className="flex justify-between text-[10px] text-[#777] font-mc-mono">
-              <span>0%</span>
-              <span>50%</span>
-              <span>100%</span>
-            </div>
+              className="w-full bg-[#E5E5E5] dark:bg-[#1E1F24] border border-[#9E9E9E] dark:border-[#444] text-[#1E1E1E] dark:text-[#F1F5F9] text-xs rounded px-3 py-2 font-medium focus:outline-none focus:border-[#5B8731]"
+            >
+              <option value={0}>{locale === 'ar' ? 'أي درجة بناء (0%+)' : 'Any Building (0%+)'}</option>
+              <option value={75}>{locale === 'ar' ? 'ملائم للبناء (75%+)' : 'Good for Building (75%+)'}</option>
+              <option value={90}>{locale === 'ar' ? 'أرض مثالية فائقة (90%+)' : 'Prime Mega-Base (90%+)'}</option>
+            </select>
           </div>
 
           {/* Desired Landmark Type */}
@@ -616,6 +472,9 @@ export default function WishlistFinder({
               <option value="prime_building_basin">
                 🏰 {locale === 'ar' ? 'حوض بناء مستوٍ' : 'Prime Building Basin'}
               </option>
+              <option value="deep_chasm_lake">
+                🌊 {locale === 'ar' ? 'فوهة وبحيرة الهاوية (بناء شاق)' : 'Abyssal Chasm Lake (Hardcore Build)'}
+              </option>
               <option value="mountain_crater">
                 🏔️ {locale === 'ar' ? 'فوهة جبلية محاطة بقمم' : 'Mountain Crater'}
               </option>
@@ -625,6 +484,16 @@ export default function WishlistFinder({
               <option value="isolated_island">
                 🏝️ {locale === 'ar' ? 'جزيرة نجاة معزولة' : 'Survival Island'}
               </option>
+              {features.hasPaleGarden ? (
+                <option value="pale_garden">
+                  🌫️ {locale === 'ar' ? 'الحديقة الشاحبة (1.21.4+)' : 'Pale Garden (1.21.4+)'}
+                </option>
+              ) : (
+                <option value="pale_garden" disabled>
+                  🌫️ {locale === 'ar' ? 'الحديقة الشاحبة' : 'Pale Garden'}{' '}
+                  {locale === 'ar' ? '(يتطلب 1.21.4+)' : '(Requires 1.21.4+)'}
+                </option>
+              )}
             </select>
           </div>
 
@@ -832,7 +701,9 @@ export default function WishlistFinder({
                 </div>
 
                 <p className="text-xs text-[#CBD5E1] leading-relaxed">
-                  {matchResult.highlight.description}
+                  {locale === 'en' && matchResult.highlight.descriptionEn
+                    ? matchResult.highlight.descriptionEn
+                    : matchResult.highlight.description}
                 </p>
 
                 <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-white/10 text-xs">
@@ -881,27 +752,6 @@ export default function WishlistFinder({
                 )}
               </button>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowWaypointsModal(true)}
-                  className="flex-1 px-3 py-2 rounded bg-white/10 hover:bg-white/20 border border-white/20 text-xs text-center font-medium text-[#CBD5E1] hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                  title={t.exportWaypointsBtn}
-                >
-                  <MapPin className="w-3.5 h-3.5 text-[#89BD44]" />
-                  <span>{t.exportWaypointsBtn}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowPostcardModal(true)}
-                  className="flex-1 px-3 py-2 rounded bg-white/10 hover:bg-white/20 border border-white/20 text-xs text-center font-medium text-[#CBD5E1] hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                  title={t.exportPostcardBtn}
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#FADB44]" />
-                  <span>{t.exportPostcardBtn}</span>
-                </button>
-              </div>
-
               <button
                 type="button"
                 onClick={handleSearch}
@@ -912,24 +762,6 @@ export default function WishlistFinder({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Phase 4: Waypoints Modal */}
-      {synthesizedResult && (
-        <WaypointsModal
-          isOpen={showWaypointsModal}
-          onClose={() => setShowWaypointsModal(false)}
-          data={synthesizedResult}
-        />
-      )}
-
-      {/* Phase 4: Postcard Modal */}
-      {synthesizedResult && (
-        <PostcardModal
-          isOpen={showPostcardModal}
-          onClose={() => setShowPostcardModal(false)}
-          data={synthesizedResult}
-        />
       )}
     </div>
   );
