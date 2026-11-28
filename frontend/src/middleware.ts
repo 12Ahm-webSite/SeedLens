@@ -18,7 +18,7 @@ export function middleware(request: NextRequest) {
     pathname === '/sitemap.xml' ||
     pathname === '/llms.txt' ||
     pathname === '/favicon.ico' ||
-    /\.(png|jpg|jpeg|gif|webp|svg|ico|css|js|wasm|woff2|woff|ttf|map|json)$/i.test(pathname)
+    /\.(png|jpg|jpeg|gif|webp|svg|ico|css|js|wasm|html|woff2|woff|ttf|map|json)$/i.test(pathname)
   ) {
     return NextResponse.next();
   }
