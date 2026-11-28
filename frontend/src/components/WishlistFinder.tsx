@@ -512,7 +512,7 @@ export default function WishlistFinder({
             >
               <option value="any">{t.anyOption}</option>
               <option value="trading_metropolis">
-                🏛️ {locale === 'ar' ? 'عاصمة تجارية (قرى متعددة)' : 'Trading Metropolis'}
+                🏘️ {locale === 'ar' ? 'تجمع قرى متقاربة (عاصمة تجارية)' : 'Trading Metropolis'}
               </option>
 
               {/* Version Gated: Trial Chambers / Ancient City */}

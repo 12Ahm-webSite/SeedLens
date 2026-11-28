@@ -555,7 +555,7 @@ export default function DocumentationView() {
 
               <p className="text-xs sm:text-sm text-[#4E4E4E] dark:text-[#CBD5E1] mb-2 leading-relaxed font-medium">
                 {isAr
-                  ? 'الأساس الخوارزمي المعتمد في تصنيف وتجميع الهياكل الاستراتيجية عبر 5 فئات رئيسية: المركز الاستراتيجي الفائق، العاصمة التجارية، مركز الأعماق السحيق، بؤرة Spawn استراتيجية، والتجمع فائق الكثافة. تم حفظه كخط أساس غير قابل للكسر بنسبة 100% حرفياً (Bit-Identical).'
+                  ? 'الأساس الخوارزمي المعتمد في تصنيف وتجميع الهياكل الاستراتيجية عبر 5 فئات رئيسية: المركز الاستراتيجي الفائق، تجمع القرى المتقاربة (العاصمة التجارية)، مركز الأعماق السحيق، بؤرة Spawn استراتيجية، والتجمع فائق الكثافة. تم حفظه كخط أساس غير قابل للكسر بنسبة 100% حرفياً (Bit-Identical).'
                   : 'The proven baseline algorithm classifying clusters across 5 strategic archetypes within [-5000, 5000] perimeter.'}
               </p>
             </div>
@@ -964,7 +964,7 @@ export default function DocumentationView() {
                   </div>
                   <p className="text-[#CBD5E1] text-[11px] leading-relaxed">
                     {isAr
-                      ? 'كتالوج جاهز لبذور أسطورية مثبتة رياضياً (عاصمة تجارية، غرف محاكمة سريعة، فوهات كرز شاهقة، والحديقة الشاحبة Pale Garden) مع أوامر /tp وزر فحص فوري.'
+                      ? 'كتالوج جاهز لبذور أسطورية مثبتة رياضياً (تجمع قرى متقاربة، غرف محاكمة سريعة، فوهات كرز شاهقة، والحديقة الشاحبة Pale Garden) مع أوامر /tp وزر فحص فوري.'
                       : 'Curated library of proven seeds with direct /tp coordinates and instant one-click analysis.'}
                   </p>
                 </div>
@@ -1114,7 +1114,7 @@ export default function DocumentationView() {
                   </div>
                   <p className="text-[#CBD5E1] text-[11px] leading-relaxed">
                     {isAr
-                      ? 'عاصمة تجارية تضم 3 قرى أو أكثر على مسافة مشي قصيرة لتأسيس قاعات المقايضة ومزارع الحديد فوراً.'
+                      ? 'تجمع قرى متقاربة يضم 3 قرى أو أكثر على مسافة مشي قصيرة لتأسيس قاعات المقايضة ومزارع الحديد فوراً.'
                       : 'Dense cluster of 3+ villages close together for instant trading halls and iron farms.'}
                   </p>
                 </div>

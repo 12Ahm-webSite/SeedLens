@@ -26,6 +26,7 @@ import {
 import type { AnalyticsData } from '@/lib/analytics';
 
 export default function AdminPage() {
+  const isStaticExport = process.env.NEXT_PUBLIC_STATIC_EXPORT === '1';
   const [pin, setPin] = useState('');
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [rememberPin, setRememberPin] = useState<boolean>(true);
@@ -58,16 +59,18 @@ export default function AdminPage() {
       .replace(/[٩۹]/g, '9');
   };
 
-  // Check stored PIN on mount
+  // Check stored PIN on mount (skip API check on Static/WASM builds)
   useEffect(() => {
+    if (isStaticExport) return;
     const savedPin = localStorage.getItem('seedlens_admin_pin');
     if (savedPin) {
       setPin(savedPin);
       verifyPin(savedPin);
     }
-  }, []);
+  }, [isStaticExport]);
 
   const verifyPin = async (inputPin: string) => {
+    if (isStaticExport) return;
     setLoading(true);
     setError(null);
     const cleaned = normalizeInputPin(inputPin);
@@ -83,6 +86,9 @@ export default function AdminPage() {
         if (rememberPin) {
           localStorage.setItem('seedlens_admin_pin', cleaned);
         }
+      } else if (res.status === 404 || res.status === 405) {
+        setError('وضع الاستضافة الثابتة (Static / WASM) مفعّل — إحصائيات الخادم تتطلب استضافة Node.js.');
+        setIsAuthenticated(false);
       } else {
         setError('رمز المرور الإداري غير صحيح (Invalid PIN)');
         setIsAuthenticated(false);
@@ -242,69 +248,95 @@ export default function AdminPage() {
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block font-mc-mono text-xs font-bold text-[#333333] dark:text-[#CBD5E1] mb-1.5">
-                رمز المرور الإداري (Security PIN):
-              </label>
-              <input
-                type="password"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="أدخل رمز المرور السري"
-                autoFocus
-                className="w-full bg-[#EFEFEF] dark:bg-[#121316] text-[#1E1E1E] dark:text-[#F1F5F9] font-mc-mono text-sm px-3 py-2 border-t border-l border-[#555555] dark:border-[#0E1014] border-b border-r border-[#FFFFFF] dark:border-[#2D333F] outline-none focus:ring-1 focus:ring-[#5B8731]"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="remember"
-                checked={rememberPin}
-                onChange={(e) => setRememberPin(e.target.checked)}
-                className="rounded border-[#7B7B7B] accent-[#5B8731]"
-              />
-              <label htmlFor="remember" className="font-mc-mono text-xs text-[#555555] dark:text-[#94A3B8] cursor-pointer">
-                تذكر الجلسة في هذا المتصفح
-              </label>
-            </div>
-
-            {error && (
-              <div className="p-2.5 bg-[#7A1E11] text-white font-mc-mono text-xs flex items-center gap-2 border-t border-l border-[#A83222] border-b border-r border-[#3D0A04]">
-                <AlertCircle className="w-4 h-4 shrink-0 text-[#FADB44]" />
-                <span>{error}</span>
+          {isStaticExport ? (
+            <div className="space-y-4">
+              <div className="p-3.5 bg-[#E6EDF5] dark:bg-[#1E293B] text-[#1E293B] dark:text-[#E2E8F0] font-mc-mono text-xs space-y-2 border-t border-l border-[#93C5FD]/50 border-b border-r border-[#1E3A8A]/40">
+                <div className="flex items-center gap-2 font-bold text-[#0369A1] dark:text-[#38BDF8]">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>وضع الاستضافة الثابتة (Static / WASM) مفعّل</span>
+                </div>
+                <p className="leading-relaxed text-[11px] opacity-90">
+                  تعمل هذه النسخة (مثل Hugging Face Static) بالكامل داخل متصفحك بدون خادم Node.js أو قاعدة ملفات على السيرفر، لذلك تتوقف لوحة إحصائيات الخادم هنا تلقائياً.
+                </p>
+                <p className="leading-relaxed text-[11px] opacity-90">
+                  لتفعيل لوحة الإدارة وإحصائيات الزوار وتعديل الرمز، شغّل التطبيق عبر خادم Node.js (<code dir="ltr">npm start</code>).
+                </p>
               </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full mc-button py-2 font-mc-heading text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9] flex items-center justify-center gap-2 cursor-pointer hover:bg-[#EAEAEA] dark:hover:bg-[#252830]"
-            >
-              {loading ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin text-[#5B8731]" />
-                  <span>جاري التحقق...</span>
-                </>
-              ) : (
-                <>
-                  <Unlock className="w-4 h-4 text-[#5B8731]" />
-                  <span>فتح لوحة التحكم / Authenticate</span>
-                </>
-              )}
-            </button>
-
-            <div className="pt-2 text-center">
-              <Link
-                href="/"
-                className="font-mc-mono text-xs text-[#555555] dark:text-[#94A3B8] hover:text-[#5B8731] dark:hover:text-[#84CC16] inline-flex items-center gap-1"
-              >
-                <span>العودة إلى الصفحة الرئيسية</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              <div className="pt-1 text-center">
+                <Link
+                  href="/"
+                  className="w-full mc-button py-2 font-mc-heading text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9] inline-flex items-center justify-center gap-2"
+                >
+                  <span>العودة إلى الصفحة الرئيسية</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
             </div>
-          </form>
+          ) : (
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block font-mc-mono text-xs font-bold text-[#333333] dark:text-[#CBD5E1] mb-1.5">
+                  رمز المرور الإداري (Security PIN):
+                </label>
+                <input
+                  type="password"
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  placeholder="أدخل رمز المرور السري"
+                  autoFocus
+                  className="w-full bg-[#EFEFEF] dark:bg-[#121316] text-[#1E1E1E] dark:text-[#F1F5F9] font-mc-mono text-sm px-3 py-2 border-t border-l border-[#555555] dark:border-[#0E1014] border-b border-r border-[#FFFFFF] dark:border-[#2D333F] outline-none focus:ring-1 focus:ring-[#5B8731]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="remember"
+                  checked={rememberPin}
+                  onChange={(e) => setRememberPin(e.target.checked)}
+                  className="rounded border-[#7B7B7B] accent-[#5B8731]"
+                />
+                <label htmlFor="remember" className="font-mc-mono text-xs text-[#555555] dark:text-[#94A3B8] cursor-pointer">
+                  تذكر الجلسة في هذا المتصفح
+                </label>
+              </div>
+
+              {error && (
+                <div className="p-2.5 bg-[#7A1E11] text-white font-mc-mono text-xs flex items-center gap-2 border-t border-l border-[#A83222] border-b border-r border-[#3D0A04]">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-[#FADB44]" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full mc-button py-2 font-mc-heading text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9] flex items-center justify-center gap-2 cursor-pointer hover:bg-[#EAEAEA] dark:hover:bg-[#252830]"
+              >
+                {loading ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin text-[#5B8731]" />
+                    <span>جاري التحقق...</span>
+                  </>
+                ) : (
+                  <>
+                    <Unlock className="w-4 h-4 text-[#5B8731]" />
+                    <span>فتح لوحة التحكم / Authenticate</span>
+                  </>
+                )}
+              </button>
+
+              <div className="pt-2 text-center">
+                <Link
+                  href="/"
+                  className="font-mc-mono text-xs text-[#555555] dark:text-[#94A3B8] hover:text-[#5B8731] dark:hover:text-[#84CC16] inline-flex items-center gap-1"
+                >
+                  <span>العودة إلى الصفحة الرئيسية</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     );

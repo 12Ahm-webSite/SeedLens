@@ -166,3 +166,118 @@ export function getVersionFeatures(version: string): VersionFeatures {
     hasPaleGarden: is26,
   };
 }
+
+export const VERIFIED_FALLBACK_SEEDS: Record<string, string> = {
+  deep_chasm_lake: '416665323',
+  cherry_caldera: '416665323',
+  cherry_or_crater: '416665323',
+  mountain_crater: '268061904724006725',
+  epic_clifftop: '100001081160328852',
+  prime_building_basin: '202620262026202626',
+  isolated_island: '1844674407370955161',
+  pale_garden: '5385',
+  anomaly: '107038380838084',
+  trading_metropolis: '123456789',
+  abyssal_hub: '-1467692750553100038',
+  trial_or_abyssal: '-1467692750553100038',
+  spawn_outpost: '123456789',
+  strategic_mega_hub: '3157904808983429590',
+};
+
+export interface ResolvedWishlistParams {
+  version: string;
+  preset: string;
+  landmarkType: string;
+  clusterCategory: string;
+  anomalyCategory: string;
+  minScenic: number;
+  minBuilding: number;
+  maxDistance: number;
+  fallbackSeed: string;
+}
+
+export function resolveWishlistParams(query: {
+  playstylePreset?: string;
+  landmarkType?: string;
+  minScenicScore?: number;
+  minBuildingScore?: number;
+  clusterCategory?: string;
+  anomalyCategory?: string;
+  maxSpawnDistance?: number;
+  version?: string;
+}): ResolvedWishlistParams {
+  const versionValidation = validateVersion(query.version || DEFAULT_VERSION);
+  if (!versionValidation.valid) {
+    throw new Error(versionValidation.error || 'Unsupported Minecraft version.');
+  }
+
+  const version = versionValidation.version;
+  const features = getVersionFeatures(version);
+
+  let landmarkType = query.landmarkType || 'any';
+  let minScenic = query.minScenicScore ?? 0;
+  let minBuilding = query.minBuildingScore ?? 0;
+  let clusterCategory = query.clusterCategory || 'any';
+  let maxDistance = query.maxSpawnDistance ?? 2500;
+  const preset = query.playstylePreset || '';
+
+  switch (preset) {
+    case 'mega_builder':
+      landmarkType = 'prime_building_basin';
+      minBuilding = Math.max(minBuilding, 80);
+      maxDistance = Math.min(maxDistance, 2000);
+      break;
+    case 'dungeon_raider':
+      clusterCategory = features.hasTrialChambers
+        ? 'trial_or_abyssal'
+        : features.hasAncientCity
+        ? 'abyssal_hub'
+        : 'strategic_mega_hub';
+      maxDistance = Math.min(maxDistance, 2500);
+      break;
+    case 'aesthetic_creator':
+      landmarkType = features.hasCherryGroves ? 'cherry_or_crater' : 'peaks_or_cliffs';
+      minScenic = Math.max(minScenic, 85);
+      maxDistance = Math.min(maxDistance, 3500);
+      break;
+    case 'castaway_survivor':
+      landmarkType = 'isolated_island';
+      maxDistance = Math.min(maxDistance, 1500);
+      break;
+    case 'economy_mogul':
+      clusterCategory = 'trading_metropolis';
+      maxDistance = Math.min(maxDistance, 3000);
+      break;
+    case 'glitch_hunter':
+      landmarkType = 'anomaly';
+      maxDistance = Math.min(maxDistance, 1500);
+      break;
+  }
+
+  if (!features.hasCherryGroves && landmarkType === 'cherry_caldera') {
+    landmarkType = 'mountain_crater';
+  }
+  if (!features.hasPaleGarden && landmarkType === 'pale_garden') {
+    landmarkType = features.hasCherryGroves ? 'cherry_caldera' : 'mountain_crater';
+  }
+  if (!features.hasAncientCity && (clusterCategory === 'abyssal_hub' || clusterCategory === 'trial_or_abyssal')) {
+    clusterCategory = 'trading_metropolis';
+  }
+
+  const fallbackSeed =
+    VERIFIED_FALLBACK_SEEDS[landmarkType] ||
+    VERIFIED_FALLBACK_SEEDS[clusterCategory] ||
+    '416665323';
+
+  return {
+    version,
+    preset,
+    landmarkType,
+    clusterCategory,
+    anomalyCategory: query.anomalyCategory || '',
+    minScenic,
+    minBuilding,
+    maxDistance,
+    fallbackSeed,
+  };
+}

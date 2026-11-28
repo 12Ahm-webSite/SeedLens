@@ -3,16 +3,30 @@ import type {
   WishlistQuery,
   WishlistMatchResult,
 } from '@/types/seedlens';
+import { analyzeSeedWasm, findDreamSeedWasm } from '@/lib/wasmEngine';
 
 export interface AnalyzeSeedParams {
   seed: string;
   version?: string;
 }
 
+const isStaticOnly = process.env.NEXT_PUBLIC_STATIC_EXPORT === '1';
+
 export async function analyzeSeed({
   seed,
   version = '1.20.6',
 }: AnalyzeSeedParams): Promise<AnalyzeSuccessResponse> {
+  if (typeof window !== 'undefined') {
+    try {
+      return await analyzeSeedWasm(seed, version);
+    } catch (wasmErr) {
+      if (isStaticOnly) {
+        throw wasmErr;
+      }
+      // Fallback to Node API only if running with backend server and WASM failed to initialize
+    }
+  }
+
   const response = await fetch('/api/analyze', {
     method: 'POST',
     headers: {
@@ -37,6 +51,16 @@ export async function analyzeSeed({
 export async function findDreamSeed(
   query: WishlistQuery
 ): Promise<WishlistMatchResult> {
+  if (typeof window !== 'undefined') {
+    try {
+      return await findDreamSeedWasm(query);
+    } catch (wasmErr) {
+      if (isStaticOnly) {
+        throw wasmErr;
+      }
+    }
+  }
+
   const response = await fetch('/api/find-seed', {
     method: 'POST',
     headers: {

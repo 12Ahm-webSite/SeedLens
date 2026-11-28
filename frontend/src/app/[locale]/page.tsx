@@ -22,8 +22,9 @@ export default function LocalizedHome() {
   const [results, setResults] = useState<AnalyzeSuccessResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Record authentic visitor session
+  // Record authentic visitor session when running with a backend server
   React.useEffect(() => {
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
     try {
       let vid = localStorage.getItem('seedlens_vid');
       if (!vid) {

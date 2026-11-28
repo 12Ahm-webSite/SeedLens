@@ -48,7 +48,7 @@ export default function ClusterDetailsModal({
       return `يضم هذا التجمع ${cl.cluster.count} هياكل استراتيجية عبر ${cl.cluster.type_count} أنواع مختلفة، مع أقرب زوج بمسافة ${cl.cluster.closest_pair.toFixed(0)} بلوكاً وقطر إجمالي ${cl.cluster.diameter.toFixed(0)} بلوكاً؛ مما يجعله مركزاً مثالياً لسرعة التقدم في اللعبة.`;
     }
     if (primary === 'Trading Metropolis') {
-      return `يحتوي هذا العنقود على قرى متعددة بانتشار أقصى ${cl.cluster.diameter.toFixed(0)} بلوكاً، مما يجعله مثالياً لتأسيس عاصمة تجارية ضخمة ومزارع حديد ومقايضة القرويين.`;
+      return `يحتوي هذا التجمع (عاصمة تجارية من القرى) على قرى متعددة بانتشار أقصى ${cl.cluster.diameter.toFixed(0)} بلوكاً، مما يجعله مثالياً لمزارع الحديد وقاعات مقايضة القرويين.`;
     }
     if (primary === 'Abyssal Hub') {
       return `يربط هذا العنقود بين معالم السطح ومدينة قديمة (Ancient City) في الأعماق السحيقة على بعد أقل من 450 بلوكاً، مما يوفر وصولاً سريعاً ومباشراً لأثمن غنائم ماينكرافت السفلية.`;

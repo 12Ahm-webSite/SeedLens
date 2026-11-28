@@ -251,8 +251,8 @@ static int match_cluster_category_fast(
             out_res->found = 1;
             out_res->seed = (int64_t)seed;
             snprintf(out_res->highlight_type, sizeof(out_res->highlight_type), "cluster");
-            snprintf(out_res->highlight_title, sizeof(out_res->highlight_title), "عاصمة تجارية كبرى");
-            snprintf(out_res->highlight_name, sizeof(out_res->highlight_name), "عاصمة تجارية متقاربة (Trading Metropolis)");
+            snprintf(out_res->highlight_title, sizeof(out_res->highlight_title), "تجمع قرى متقاربة");
+            snprintf(out_res->highlight_name, sizeof(out_res->highlight_name), "تجمع القرى المتقاربة (Trading Metropolis)");
             snprintf(out_res->highlight_category, sizeof(out_res->highlight_category), "Trading Metropolis");
             out_res->highlight_x = mid_x;
             out_res->highlight_y = 68;

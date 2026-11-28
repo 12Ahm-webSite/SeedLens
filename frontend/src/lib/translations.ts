@@ -372,7 +372,7 @@ export const translations: Record<Locale, Translations> = {
     generateRandomSeedBtn: 'توليد بذرة عشوائية صالحة (🎲)',
 
     // Presets
-    presetTrading: 'عاصمة تجارية',
+    presetTrading: 'قرى متقاربة (عاصمة تجارية)',
     presetSpawn: 'بؤرة Spawn ومركز استراتيجي',
     presetStrategic: 'مركز استراتيجي',
     presetNegative: 'بذرة سالبة',
@@ -505,7 +505,7 @@ export const translations: Record<Locale, Translations> = {
     step3Title: 'التكتل المكاني وحساب الكثافة',
     step3Desc:
       'تجميع الهياكل المتقاربة ضمن دائرة نصف قطرها 500م، مع حساب الأقطار وأقرب مسافة بين زوج هياكل والكثافة.',
-    step4Title: 'تقييم فئات المواقع المفيدة v3.1',
+    step4Title: 'تقييم فئات المواقع المفيدة v4.5',
     step4Desc:
       'تصفية المرشحين وفق معايير صارمة لتحديد العواصم التجارية، والمراكز الاستراتيجية الضخمة، والروابط السحيقة للأعماق.',
 
@@ -520,7 +520,7 @@ export const translations: Record<Locale, Translations> = {
 
     // Category Names
     catStrategicMegaHub: 'مركز استراتيجي فائق',
-    catTradingMetropolis: 'عاصمة تجارية',
+    catTradingMetropolis: 'تجمع القرى المتقاربة',
     catAbyssalHub: 'مركز أعماق سحيق',
     catSpawnOutpost: 'بؤرة Spawn استيطانية',
     catDenseMulti: 'تجمع متعدد فائق الكثافة',
@@ -606,7 +606,7 @@ export const translations: Record<Locale, Translations> = {
     presetCastawaySurvivorDesc: 'جزيرة نجاة معزولة محاطة بمحيط عميق لتحديات النجاة الحقيقية وبناء القلاع البحرية.',
     presetEconomyMogulTitle: 'التاجر الإمبراطوري',
     presetEconomyMogulRole: 'مقايضة ومزارع حديد',
-    presetEconomyMogulDesc: 'عاصمة تجارية تضم قرى متعددة متقاربة لتأسيس مزارع الحديد وقاعات المقايضة فوراً.',
+    presetEconomyMogulDesc: 'تجمع قرى متقاربة يضم قرويين عديدين لتأسيس مزارع الحديد وقاعات المقايضة فوراً.',
     presetGlitchHunterTitle: 'صائد الخوارق والقلتشات',
     presetGlitchHunterRole: 'اكتشاف الظواهر المستحيلة',
     presetGlitchHunterDesc: 'بذور نادرة تحوي ظواهر غير طبيعية مثل المناجم اللانهائية، جزر الإند المفرغة من الحجر، وتكرار التضاريس الرياضي.',

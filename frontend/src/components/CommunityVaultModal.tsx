@@ -223,7 +223,7 @@ export default function CommunityVaultModal({
                 { id: 'deep_chasm_lake', label_ar: '🌊 فوهات وقرى الأعماق', label_en: '🌊 Crater & Chasm' },
                 { id: 'mountain_crater', label_ar: '🏔️ قمم وفوهات جبلية', label_en: '🏔️ Mountain Craters' },
                 { id: 'glitch_anomaly', label_ar: '🌀 خوارق وقلتشات', label_en: '🌀 Glitch & Anomalies' },
-                { id: 'trading_metropolis', label_ar: '🏛️ العاصمة التجارية', label_en: '🏛️ Metropolis' },
+                { id: 'trading_metropolis', label_ar: '🏘️ تجمع القرى المتقاربة', label_en: '🏛️ Metropolis' },
                 { id: 'dungeon_raider', label_ar: '⚔️ صائد الأقبية', label_en: '⚔️ Dungeon Raider' },
                 { id: 'survival_island', label_ar: '🏝️ جزيرة نجاة', label_en: '🏝️ Survival Island' },
                 { id: 'prime_basin', label_ar: '🏰 حوض البناء', label_en: '🏰 Prime Basin' },

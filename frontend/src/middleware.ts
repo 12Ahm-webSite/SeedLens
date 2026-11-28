@@ -8,16 +8,17 @@ const DEFAULT_LOCALE: SupportedLocale = 'ar';
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // 1. Explicitly bypass API, Admin, internal Next.js paths, and static assets
+  // 1. Explicitly bypass API, Admin, WASM assets, internal Next.js paths, and static assets
   if (
     pathname.startsWith('/api') ||
     pathname.startsWith('/my-admin') ||
+    pathname.startsWith('/wasm') ||
     pathname.startsWith('/_next') ||
     pathname === '/robots.txt' ||
     pathname === '/sitemap.xml' ||
     pathname === '/llms.txt' ||
     pathname === '/favicon.ico' ||
-    /\.(png|jpg|jpeg|gif|webp|svg|ico|css|js|woff2|woff|ttf|map|json)$/i.test(pathname)
+    /\.(png|jpg|jpeg|gif|webp|svg|ico|css|js|wasm|woff2|woff|ttf|map|json)$/i.test(pathname)
   ) {
     return NextResponse.next();
   }
@@ -82,6 +83,6 @@ export const config = {
      * - _next/image (image optimization files)
      * - favicon.ico, sitemap.xml, robots.txt, llms.txt
      */
-    '/((?!api|my-admin|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|llms.txt).*)',
+    '/((?!api|my-admin|wasm|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|llms.txt).*)',
   ],
 };

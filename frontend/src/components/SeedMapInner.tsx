@@ -638,7 +638,7 @@ export default function SeedMapInner({
         `,
         iconSize: [30, 22],
         iconAnchor: [15, 11],
-        tooltipAnchor: [0, -11],
+        tooltipAnchor: [0, -8],
       });
 
       const centerMarker = L.marker(centerLatLng, { icon: centerIcon, zIndexOffset: isSelected ? 800 : 500 });
@@ -652,22 +652,22 @@ export default function SeedMapInner({
       const clusterBanner = getHoverCardBanner('cluster', version, edition === 'bedrock');
       centerMarker.bindTooltip(`
         <div style="width:200px; font-family:monospace; font-size:11px; overflow:hidden;">
-          <div style="width:100%; height:50px; position:relative; overflow:hidden; border-bottom:1.5px solid #555;">
+          <div style="width:100%; height:46px; line-height:0; font-size:0; position:relative; overflow:hidden; border-bottom:1.5px solid #555;">
             ${clusterBanner}
-            <div style="position:absolute; top:3px; right:4px; background:rgba(0,0,0,0.75); color:#FADB44; padding:1px 4px; font-size:8px; font-weight:bold;">
+            <div style="position:absolute; top:3px; right:4px; background:rgba(0,0,0,0.75); color:#FADB44; padding:1px 4px; font-size:8px; line-height:1.2; font-weight:bold;">
               v${version}
             </div>
-            ${edition === 'bedrock' ? `<div style="position:absolute; top:3px; left:4px; background:#0284C7; color:#FFF; padding:1px 3px; font-size:8px; font-weight:bold;">🪨 BEDROCK</div>` : ''}
+            ${edition === 'bedrock' ? `<div style="position:absolute; top:3px; left:4px; background:#0284C7; color:#FFF; padding:1px 3px; font-size:8px; line-height:1.2; font-weight:bold;">🪨 BEDROCK</div>` : ''}
           </div>
-          <div class="mc-hover-card-content">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
-              <span style="font-weight:bold; color:#5B8731; font-size:11px;">CLUSTER #${cluster.id}</span>
-              <span style="font-size:9px; background:#866043; color:#FADB44; padding:1px 4px; font-weight:bold;">${primaryCatTranslated}</span>
+          <div class="mc-hover-card-content" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-bottom:2px;">
+              <span class="mc-hover-title" style="color:#5B8731;" dir="ltr">CLUSTER #${cluster.id}</span>
+              <span style="font-size:9px; background:#866043; color:#FADB44; padding:1px 4px; font-weight:bold; flex-shrink:0;">${primaryCatTranslated}</span>
             </div>
-            <div style="background:#8B8B8B; color:#FFFFFF; padding:2px 4px; margin-bottom:3px; font-weight:bold; font-size:10px; text-align:center;" dir="ltr">
+            <div style="background:#8B8B8B; color:#FFFFFF; padding:2px 4px; margin-bottom:2px; font-weight:bold; font-size:10px; text-align:center;" dir="ltr">
               X: ${cluster.center.x.toFixed(0)} | Z: ${cluster.center.z.toFixed(0)}
             </div>
-            <div style="font-size:9px; color:#444; font-weight:bold; text-align:center;">
+            <div class="mc-hover-meta" style="text-align:center;">
               ${cluster.cluster.count} Structures · Span: ${cluster.cluster.diameter.toFixed(0)}m
             </div>
           </div>
@@ -709,7 +709,7 @@ export default function SeedMapInner({
           html: getStructureIconHtml(structure.type),
           iconSize: [22, 22],
           iconAnchor: [11, 11],
-          tooltipAnchor: [0, -11],
+          tooltipAnchor: [0, -8],
         });
 
         const structMarker = L.marker(structLatLng, { icon: structIcon, zIndexOffset: 600 });
@@ -718,25 +718,25 @@ export default function SeedMapInner({
         // Version-Contextual Hover Tooltip Card
         const structBanner = buildHoverMedia(structure.type, version, edition === 'bedrock');
         structMarker.bindTooltip(`
-          <div style="width:200px; font-family:monospace; font-size:11px; overflow:hidden;">
-            <div style="width:100%; height:50px; position:relative; overflow:hidden; border-bottom:1.5px solid #555;">
+          <div style="width:210px; font-family:monospace; font-size:11px; overflow:hidden;">
+            <div style="width:100%; height:46px; line-height:0; font-size:0; position:relative; overflow:hidden; border-bottom:1.5px solid #555;">
               ${structBanner}
-              <div style="position:absolute; top:3px; right:4px; background:rgba(0,0,0,0.75); color:#FADB44; padding:1px 4px; font-size:8px; font-weight:bold;">
+              <div style="position:absolute; top:3px; right:4px; background:rgba(0,0,0,0.75); color:#FADB44; padding:1px 4px; font-size:8px; line-height:1.2; font-weight:bold;">
                 v${version}
               </div>
-              ${edition === 'bedrock' ? `<div style="position:absolute; top:3px; left:4px; background:#0284C7; color:#FFF; padding:1px 3px; font-size:8px; font-weight:bold;">🪨 BEDROCK</div>` : ''}
+              ${edition === 'bedrock' ? `<div style="position:absolute; top:3px; left:4px; background:#0284C7; color:#FFF; padding:1px 3px; font-size:8px; line-height:1.2; font-weight:bold;">🪨 BEDROCK</div>` : ''}
             </div>
-            <div class="mc-hover-card-content">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
-                <span style="font-weight:bold; font-size:11px; color:#1E1E1E;">${structNameTranslated}</span>
-                <span style="font-size:9px; background:#866043; color:#FADB44; padding:1px 3px; font-weight:bold;">#${cluster.id}</span>
+            <div class="mc-hover-card-content" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-bottom:2px;">
+                <span class="mc-hover-title">${structNameTranslated}</span>
+                <span style="font-size:9px; background:#866043; color:#FADB44; padding:1px 3px; font-weight:bold; flex-shrink:0;" dir="ltr">#${cluster.id}</span>
               </div>
-              <div style="background:#8B8B8B; color:#FFFFFF; padding:2px 4px; margin-bottom:3px; font-weight:bold; font-size:10px; text-align:center;" dir="ltr">
+              <div style="background:#8B8B8B; color:#FFFFFF; padding:2px 4px; margin-bottom:2px; font-weight:bold; font-size:10px; text-align:center;" dir="ltr">
                 X: ${structure.x} | Z: ${structure.z}
               </div>
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:9px; color:#444; font-weight:bold;">
-                <span>Spawn: ${structure.distance_to_spawn.toFixed(0)}m</span>
-                <span style="color:#5B8731;">/tp ${structure.x} ~ ${structure.z}</span>
+              <div class="mc-hover-meta" style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+                <span dir="ltr">Spawn: ${structure.distance_to_spawn.toFixed(0)}m</span>
+                <span class="mc-hover-tp" dir="ltr" style="unicode-bidi:isolate;">/tp ${structure.x} ~ ${structure.z}</span>
               </div>
             </div>
           </div>
@@ -783,7 +783,7 @@ export default function SeedMapInner({
           html: getStructureIconHtml(ds.type),
           iconSize: [22, 22],
           iconAnchor: [11, 11],
-          tooltipAnchor: [0, -11],
+          tooltipAnchor: [0, -8],
         });
         const dsMarker = L.marker(dsLatLng, { icon: dsIcon, zIndexOffset: 500 });
         const nameTr = translateStructure(ds.type);
@@ -792,25 +792,25 @@ export default function SeedMapInner({
         // Version-Contextual Hover Tooltip Card
         const dsBanner = buildHoverMedia(ds.type, version, edition === 'bedrock');
         dsMarker.bindTooltip(`
-          <div style="width:200px; font-family:monospace; font-size:11px; overflow:hidden;">
-            <div style="width:100%; height:50px; position:relative; overflow:hidden; border-bottom:1.5px solid #555;">
+          <div style="width:210px; font-family:monospace; font-size:11px; overflow:hidden;">
+            <div style="width:100%; height:46px; line-height:0; font-size:0; position:relative; overflow:hidden; border-bottom:1.5px solid #555;">
               ${dsBanner}
-              <div style="position:absolute; top:3px; right:4px; background:rgba(0,0,0,0.75); color:#FADB44; padding:1px 4px; font-size:8px; font-weight:bold;">
+              <div style="position:absolute; top:3px; right:4px; background:rgba(0,0,0,0.75); color:#FADB44; padding:1px 4px; font-size:8px; line-height:1.2; font-weight:bold;">
                 v${version}
               </div>
-              ${edition === 'bedrock' ? `<div style="position:absolute; top:3px; left:4px; background:#0284C7; color:#FFF; padding:1px 3px; font-size:8px; font-weight:bold;">🪨 BEDROCK</div>` : ''}
+              ${edition === 'bedrock' ? `<div style="position:absolute; top:3px; left:4px; background:#0284C7; color:#FFF; padding:1px 3px; font-size:8px; line-height:1.2; font-weight:bold;">🪨 BEDROCK</div>` : ''}
             </div>
-            <div class="mc-hover-card-content">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
-                <span style="font-weight:bold; font-size:11px; color:#1E1E1E;">${nameTr}</span>
-                <span style="font-size:8px; background:#4B5563; color:#FFFFFF; padding:1px 3px; font-weight:bold;">${statusNote}</span>
+            <div class="mc-hover-card-content" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-bottom:2px;">
+                <span class="mc-hover-title">${nameTr}</span>
+                <span style="font-size:8px; background:#4B5563; color:#FFFFFF; padding:1px 3px; font-weight:bold; flex-shrink:0;">${statusNote}</span>
               </div>
-              <div style="background:#8B8B8B; color:#FFFFFF; padding:2px 4px; margin-bottom:3px; font-weight:bold; font-size:10px; text-align:center;" dir="ltr">
+              <div style="background:#8B8B8B; color:#FFFFFF; padding:2px 4px; margin-bottom:2px; font-weight:bold; font-size:10px; text-align:center;" dir="ltr">
                 X: ${ds.x} | Z: ${ds.z}
               </div>
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:9px; color:#444; font-weight:bold;">
-                <span>Spawn: ${ds.distance_to_spawn.toFixed(0)}m</span>
-                <span style="color:#2563EB;">/tp ${ds.x} ~ ${ds.z}</span>
+              <div class="mc-hover-meta" style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+                <span dir="ltr">Spawn: ${ds.distance_to_spawn.toFixed(0)}m</span>
+                <span class="mc-hover-tp" dir="ltr" style="unicode-bidi:isolate;">/tp ${ds.x} ~ ${ds.z}</span>
               </div>
             </div>
           </div>
@@ -856,7 +856,7 @@ export default function SeedMapInner({
           html: getLandmarkIconHtml(lm.category),
           iconSize: [24, 24],
           iconAnchor: [12, 12],
-          tooltipAnchor: [0, -12],
+          tooltipAnchor: [0, -9],
         });
         const lmMarker = L.marker(lmLatLng, { icon: lmIcon, zIndexOffset: 650 });
         const nameText = locale === 'ar' ? lm.name_ar : lm.name_en;
@@ -871,32 +871,32 @@ export default function SeedMapInner({
         // Version-Contextual Hover Tooltip Card
         const lmBanner = buildHoverMedia(lm.category, version, edition === 'bedrock');
         lmMarker.bindTooltip(`
-          <div style="width:210px; font-family:monospace; font-size:11px; overflow:hidden;">
-            <div style="width:100%; height:52px; position:relative; overflow:hidden; border-bottom:1.5px solid #555;">
+          <div style="width:225px; font-family:monospace; font-size:11px; overflow:hidden;">
+            <div style="width:100%; height:46px; line-height:0; font-size:0; position:relative; overflow:hidden; border-bottom:1.5px solid #555;">
               ${lmBanner}
-              <div style="position:absolute; top:3px; right:4px; background:rgba(0,0,0,0.75); color:#FADB44; padding:1px 4px; font-size:8px; font-weight:bold;">
+              <div style="position:absolute; top:3px; right:4px; background:rgba(0,0,0,0.75); color:#FADB44; padding:1px 4px; font-size:8px; line-height:1.2; font-weight:bold;">
                 v${version}
               </div>
-              ${edition === 'bedrock' ? `<div style="position:absolute; top:3px; left:4px; background:#0284C7; color:#FFF; padding:1px 3px; font-size:8px; font-weight:bold;">🪨 100% PARITY</div>` : ''}
+              ${edition === 'bedrock' ? `<div style="position:absolute; top:3px; left:4px; background:#0284C7; color:#FFF; padding:1px 3px; font-size:8px; line-height:1.2; font-weight:bold;">🪨 100% PARITY</div>` : ''}
             </div>
-            <div class="mc-hover-card-content">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
-                <span style="font-weight:bold; font-size:11px; color:#1E1E1E;">${nameText}</span>
-                <span style="font-size:9px; background:#10B981; color:#FFFFFF; padding:1px 3px; font-weight:bold;">#${lm.id}</span>
+            <div class="mc-hover-card-content" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; margin-bottom:2px;">
+                <span class="mc-hover-title">${nameText}</span>
+                <span style="font-size:9px; background:#10B981; color:#FFFFFF; padding:1px 3px; font-weight:bold; flex-shrink:0;" dir="ltr">#${lm.id}</span>
               </div>
-              <div style="background:#8B8B8B; color:#FFFFFF; padding:2px 4px; margin-bottom:3px; font-weight:bold; font-size:10px; text-align:center;" dir="ltr">
+              <div style="background:#8B8B8B; color:#FFFFFF; padding:2px 4px; margin-bottom:2px; font-weight:bold; font-size:10px; text-align:center;" dir="ltr">
                 X: ${lm.x} | Y: ~${lm.y} | Z: ${lm.z}
               </div>
               ${lm.tags && lm.tags.length > 0 ? `
-                <div style="display:flex; flex-wrap:wrap; gap:2px; margin-bottom:3px; justify-content:center;">
-                  ${lm.tags.map(t => `<span style="background:#ECECEC; border:0.5px solid #AAA; padding:0.5px 2.5px; font-size:8px; font-weight:bold; color:#444;">#${t.replace(/_/g, ' ')}</span>`).join('')}
+                <div style="display:flex; flex-wrap:wrap; gap:2px; margin-bottom:2px; justify-content:center;" dir="ltr">
+                  ${lm.tags.map(t => `<span class="mc-hover-tag" dir="ltr">#${t.replace(/_/g, ' ')}</span>`).join('')}
                 </div>
               ` : ''}
-              <div style="display:flex; justify-content:space-between; font-size:9px; color:#333; margin-bottom:3px; font-weight:bold;">
-                <span>🏔️ Scenic: <b style="color:#BE185D;">${lm.scenic_score}%</b></span>
-                <span>🏰 Build: <b style="color:#B45309;">${lm.building_score}%</b></span>
+              <div class="mc-hover-meta" style="display:flex; justify-content:space-between; margin-bottom:2px;" dir="ltr">
+                <span>🏔️ Scenic: <b class="mc-hover-score-scenic">${lm.scenic_score}%</b></span>
+                <span>🏰 Build: <b class="mc-hover-score-build">${lm.building_score}%</b></span>
               </div>
-              <div style="color:#059669; font-size:9px; font-weight:bold; text-align:center;">
+              <div class="mc-hover-tp" dir="ltr" style="unicode-bidi:isolate;">
                 ${lm.teleport_command}
               </div>
             </div>
@@ -1136,8 +1136,8 @@ export default function SeedMapInner({
           <span>{t.mapStylizedBadge}</span>
         </div>
 
-        {/* Leaflet map container */}
-        <div ref={mapContainerRef} className="w-full h-full z-0 cursor-crosshair" />
+        {/* Leaflet map container (always LTR internally so Leaflet tooltips & overlays stay aligned) */}
+        <div ref={mapContainerRef} dir="ltr" className="w-full h-full z-0 cursor-crosshair" />
 
         {/* Crosshair Center HUD */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-30 z-10">

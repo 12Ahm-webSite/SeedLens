@@ -3,7 +3,7 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import type { WishlistQuery, WishlistMatchResult } from '@/types/seedlens';
-import { validateVersion, getVersionFeatures } from '@/lib/validation';
+import { resolveWishlistParams } from '@/lib/validation';
 import { recordFind } from '@/lib/analytics';
 
 function getSeedlensBinaryPath(): string | null {
@@ -21,24 +21,6 @@ function getSeedlensBinaryPath(): string | null {
 
   return null;
 }
-
-// Verified seeds used only if strict random scan hits scan limit
-const VERIFIED_FALLBACK_SEEDS: Record<string, string> = {
-  deep_chasm_lake: '416665323',
-  cherry_caldera: '416665323',
-  cherry_or_crater: '416665323',
-  mountain_crater: '268061904724006725',
-  epic_clifftop: '100001081160328852',
-  prime_building_basin: '202620262026202626',
-  isolated_island: '1844674407370955161',
-  pale_garden: '5385',
-  anomaly: '107038380838084',
-  trading_metropolis: '123456789',
-  abyssal_hub: '-1467692750553100038',
-  trial_or_abyssal: '-1467692750553100038',
-  spawn_outpost: '123456789',
-  strategic_mega_hub: '3157904808983429590',
-};
 
 async function runSeedlensFind(
   binaryPath: string,
@@ -89,14 +71,13 @@ export async function POST(req: Request) {
     }
 
     const query = (body || {}) as WishlistQuery;
-    const versionValidation = validateVersion(query.version || '1.20.6');
-    if (!versionValidation.valid) {
-      return NextResponse.json(
-        { error: versionValidation.error || 'Unsupported Minecraft version.' },
-        { status: 400 }
-      );
+    let params;
+    try {
+      params = resolveWishlistParams(query);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unsupported Minecraft version.';
+      return NextResponse.json({ error: msg }, { status: 400 });
     }
-    const version = versionValidation.version;
 
     const binaryPath = getSeedlensBinaryPath();
     if (!binaryPath) {
@@ -106,68 +87,13 @@ export async function POST(req: Request) {
       );
     }
 
-    const features = getVersionFeatures(version);
-
-    let landmarkType = query.landmarkType || 'any';
-    let minScenic = query.minScenicScore ?? 0;
-    let minBuilding = query.minBuildingScore ?? 0;
-    let clusterCategory = query.clusterCategory || 'any';
-    let maxDistance = query.maxSpawnDistance ?? 2500;
-    const preset = query.playstylePreset;
-
-    if (preset) {
-      switch (preset) {
-        case 'mega_builder':
-          landmarkType = 'prime_building_basin';
-          minBuilding = 80;
-          maxDistance = Math.min(maxDistance, 2000);
-          break;
-        case 'dungeon_raider':
-          clusterCategory = features.hasTrialChambers
-            ? 'trial_or_abyssal'
-            : features.hasAncientCity
-            ? 'abyssal_hub'
-            : 'strategic_mega_hub';
-          maxDistance = Math.min(maxDistance, 2500);
-          break;
-        case 'aesthetic_creator':
-          landmarkType = features.hasCherryGroves ? 'cherry_or_crater' : 'peaks_or_cliffs';
-          minScenic = 85;
-          maxDistance = Math.min(maxDistance, 3500);
-          break;
-        case 'castaway_survivor':
-          landmarkType = 'isolated_island';
-          maxDistance = Math.min(maxDistance, 1500);
-          break;
-        case 'economy_mogul':
-          clusterCategory = 'trading_metropolis';
-          maxDistance = Math.min(maxDistance, 3000);
-          break;
-        case 'glitch_hunter':
-          landmarkType = 'anomaly';
-          maxDistance = Math.min(maxDistance, 1500);
-          break;
-      }
-    }
-
-    // Version compatibility guards
-    if (!features.hasCherryGroves && landmarkType === 'cherry_caldera') {
-      landmarkType = 'mountain_crater';
-    }
-    if (!features.hasPaleGarden && landmarkType === 'pale_garden') {
-      landmarkType = features.hasCherryGroves ? 'cherry_caldera' : 'mountain_crater';
-    }
-    if (!features.hasAncientCity && (clusterCategory === 'abyssal_hub' || clusterCategory === 'trial_or_abyssal')) {
-      clusterCategory = 'trading_metropolis';
-    }
-
-    const baseArgs: string[] = ['--version', version];
-    if (preset) baseArgs.push('--preset', preset);
-    if (landmarkType && landmarkType !== 'any') baseArgs.push('--landmark', landmarkType);
-    if (clusterCategory && clusterCategory !== 'any') baseArgs.push('--cluster', clusterCategory);
-    if (minScenic > 0) baseArgs.push('--min-scenic', String(minScenic));
-    if (minBuilding > 0) baseArgs.push('--min-building', String(minBuilding));
-    if (maxDistance > 0) baseArgs.push('--max-dist', String(maxDistance));
+    const baseArgs: string[] = ['--version', params.version];
+    if (params.preset) baseArgs.push('--preset', params.preset);
+    if (params.landmarkType && params.landmarkType !== 'any') baseArgs.push('--landmark', params.landmarkType);
+    if (params.clusterCategory && params.clusterCategory !== 'any') baseArgs.push('--cluster', params.clusterCategory);
+    if (params.minScenic > 0) baseArgs.push('--min-scenic', String(params.minScenic));
+    if (params.minBuilding > 0) baseArgs.push('--min-building', String(params.minBuilding));
+    if (params.maxDistance > 0) baseArgs.push('--max-dist', String(params.maxDistance));
 
     const randomStart = Math.floor(Math.random() * 1000000000000) + 1;
     let cResult = await runSeedlensFind(binaryPath, [
@@ -178,21 +104,18 @@ export async function POST(req: Request) {
       String(randomStart),
     ]);
 
-    // Single clean verified fallback if strict multi-constraint scan finds nothing in random slice
     if (!cResult || !cResult.seed) {
-      const fallbackSeed =
-        VERIFIED_FALLBACK_SEEDS[landmarkType] ||
-        VERIFIED_FALLBACK_SEEDS[clusterCategory] ||
-        '416665323';
       cResult = await runSeedlensFind(binaryPath, [
         '--version',
-        version,
-        ...(landmarkType !== 'any' ? ['--landmark', landmarkType] : []),
-        ...(clusterCategory !== 'any' && landmarkType === 'any' ? ['--cluster', clusterCategory] : []),
+        params.version,
+        ...(params.landmarkType !== 'any' ? ['--landmark', params.landmarkType] : []),
+        ...(params.clusterCategory !== 'any' && params.landmarkType === 'any'
+          ? ['--cluster', params.clusterCategory]
+          : []),
         '--max-seeds',
         '150',
         '--start-seed',
-        fallbackSeed,
+        params.fallbackSeed,
       ]);
     }
 
@@ -206,7 +129,7 @@ export async function POST(req: Request) {
     const searchTimeMs = Date.now() - startTime;
     cResult.searchTimeMs = searchTimeMs;
     try {
-      recordFind(preset || 'custom', version, cResult.seed, searchTimeMs);
+      recordFind(params.preset || 'custom', params.version, cResult.seed, searchTimeMs);
     } catch {
       // Non-blocking
     }
