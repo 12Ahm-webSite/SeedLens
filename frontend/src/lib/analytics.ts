@@ -12,11 +12,16 @@ export interface AnalyticsEvent {
   version?: string;
   edition?: string;
   location?: string;
+  device?: string;
+  source?: string;
+  is_bot?: boolean;
   latency_ms?: number;
 }
 
 export interface AnalyticsData {
   total_visits: number;
+  human_visits?: number;
+  bot_visits?: number;
   unique_visitors: number;
   visitor_hashes: Record<string, string>; // hash -> first_seen
   seeds_analyzed: number;
@@ -28,6 +33,10 @@ export interface AnalyticsData {
   versions: Record<string, number>;
   countries?: Record<string, number>;
   cities?: Record<string, number>;
+  devices?: Record<string, number>;
+  sources?: Record<string, number>;
+  total_latency_ms?: number;
+  latency_samples?: number;
   daily_activity: Record<string, { visits: number; analyses: number; finds: number }>;
   recent_events: AnalyticsEvent[];
   last_updated: string;
@@ -67,6 +76,8 @@ function getStoragePath(): string {
 function getInitialData(): AnalyticsData {
   return {
     total_visits: 0,
+    human_visits: 0,
+    bot_visits: 0,
     unique_visitors: 0,
     visitor_hashes: {},
     seeds_analyzed: 0,
@@ -78,6 +89,10 @@ function getInitialData(): AnalyticsData {
     versions: {},
     countries: {},
     cities: {},
+    devices: {},
+    sources: {},
+    total_latency_ms: 0,
+    latency_samples: 0,
     daily_activity: {},
     recent_events: [],
     last_updated: new Date().toISOString(),
@@ -172,12 +187,25 @@ export async function getAnalytics(): Promise<AnalyticsData> {
 
 export async function recordVisit(
   visitorHash?: string,
-  metadata?: { edition?: string; country?: string; city?: string }
+  metadata?: {
+    edition?: string;
+    country?: string;
+    city?: string;
+    isBot?: boolean;
+    device?: string;
+    browser?: string;
+    source?: string;
+  }
 ): Promise<void> {
   const data = await getAnalytics();
   const today = new Date().toISOString().split('T')[0];
 
   data.total_visits = (data.total_visits || 0) + 1;
+  if (metadata?.isBot) {
+    data.bot_visits = (data.bot_visits || 0) + 1;
+  } else {
+    data.human_visits = (data.human_visits || 0) + 1;
+  }
 
   if (visitorHash) {
     if (!data.visitor_hashes) data.visitor_hashes = {};
@@ -205,6 +233,14 @@ export async function recordVisit(
     data.cities[cityKey] = (data.cities[cityKey] || 0) + 1;
   }
 
+  const deviceKey = metadata?.device || (metadata?.isBot ? 'bot' : 'desktop');
+  if (!data.devices) data.devices = {};
+  data.devices[deviceKey] = (data.devices[deviceKey] || 0) + 1;
+
+  const sourceKey = metadata?.source || 'Direct';
+  if (!data.sources) data.sources = {};
+  data.sources[sourceKey] = (data.sources[sourceKey] || 0) + 1;
+
   if (!data.daily_activity) data.daily_activity = {};
   if (!data.daily_activity[today]) {
     data.daily_activity[today] = { visits: 0, analyses: 0, finds: 0 };
@@ -212,15 +248,19 @@ export async function recordVisit(
   data.daily_activity[today].visits += 1;
 
   const locationLabel = cityLabel ? `${countryCode} · ${cityLabel}` : countryCode;
+  const deviceLabel = metadata?.browser ? `${deviceKey} · ${metadata.browser}` : deviceKey;
 
   // Add event
   const event: AnalyticsEvent = {
     id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
     timestamp: new Date().toISOString(),
     type: 'visit',
-    details: 'User loaded SeedLens main app',
+    details: metadata?.isBot ? `روبوت فهرسة (${metadata.browser || 'Bot'})` : 'دخول زائر للمنصة',
     edition: metadata?.edition || 'java',
     location: locationLabel,
+    device: deviceLabel,
+    source: sourceKey,
+    is_bot: Boolean(metadata?.isBot),
     latency_ms: 1,
   };
 
@@ -235,12 +275,18 @@ export async function recordAnalyze(
   seed: string,
   version: string = '1.20.6',
   edition: string = 'java',
-  latencyMs: number = 12
+  latencyMs: number = 12,
+  location?: string,
+  device?: string
 ): Promise<void> {
   const data = await getAnalytics();
   const today = new Date().toISOString().split('T')[0];
 
   data.seeds_analyzed = (data.seeds_analyzed || 0) + 1;
+  if (latencyMs > 0) {
+    data.total_latency_ms = (data.total_latency_ms || 0) + latencyMs;
+    data.latency_samples = (data.latency_samples || 0) + 1;
+  }
 
   if (edition === 'bedrock') {
     data.editions.bedrock = (data.editions.bedrock || 0) + 1;
@@ -261,9 +307,11 @@ export async function recordAnalyze(
     id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
     timestamp: new Date().toISOString(),
     type: 'analyze',
-    details: `Analyzed seed ${seed.length > 16 ? seed.substring(0, 16) + '...' : seed}`,
+    details: `فحص بذرة ${seed.length > 16 ? seed.substring(0, 16) + '...' : seed}`,
     version,
     edition,
+    location,
+    device,
     latency_ms: latencyMs,
   };
 
@@ -278,12 +326,18 @@ export async function recordFind(
   preset: string,
   version: string = '1.21.4',
   matchedSeed: string = '',
-  latencyMs: number = 35
+  latencyMs: number = 35,
+  location?: string,
+  device?: string
 ): Promise<void> {
   const data = await getAnalytics();
   const today = new Date().toISOString().split('T')[0];
 
   data.seeds_found = (data.seeds_found || 0) + 1;
+  if (latencyMs > 0) {
+    data.total_latency_ms = (data.total_latency_ms || 0) + latencyMs;
+    data.latency_samples = (data.latency_samples || 0) + 1;
+  }
 
   if (!data.versions) data.versions = {};
   data.versions[version] = (data.versions[version] || 0) + 1;
@@ -298,9 +352,11 @@ export async function recordFind(
     id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
     timestamp: new Date().toISOString(),
     type: 'find',
-    details: `Reverse search [${preset}] -> Seed ${matchedSeed}`,
+    details: `بحث عكسي [${preset}] ← ${matchedSeed}`,
     version,
     edition: 'java',
+    location,
+    device,
     latency_ms: latencyMs,
   };
 

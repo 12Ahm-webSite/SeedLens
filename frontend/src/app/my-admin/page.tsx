@@ -346,9 +346,15 @@ export default function AdminPage() {
 
   // Calculate summaries
   const totalVisits = analytics?.total_visits || 0;
+  const humanVisits = analytics?.human_visits ?? totalVisits;
+  const botVisits = analytics?.bot_visits || 0;
   const uniqueVisitors = analytics?.unique_visitors || 0;
   const seedsAnalyzed = analytics?.seeds_analyzed || 0;
   const seedsFound = analytics?.seeds_found || 0;
+  const avgLatencyMs =
+    analytics?.latency_samples && analytics.latency_samples > 0
+      ? Math.round((analytics.total_latency_ms || 0) / analytics.latency_samples)
+      : null;
   const javaCount = analytics?.editions?.java || 0;
   const bedrockCount = analytics?.editions?.bedrock || 0;
   const totalEditions = javaCount + bedrockCount;
@@ -370,6 +376,10 @@ export default function AdminPage() {
   const totalCountryVisits = countryEntries.reduce((sum, [, count]) => sum + count, 0) || 1;
   const maxCountryCount = countryEntries.length > 0 ? Math.max(...countryEntries.map(([, c]) => c), 1) : 1;
   const cityEntries = Object.entries(analytics?.cities || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const deviceEntries = Object.entries(analytics?.devices || {}).sort((a, b) => b[1] - a[1]);
+  const totalDeviceVisits = deviceEntries.reduce((sum, [, c]) => sum + c, 0) || 1;
+  const sourceEntries = Object.entries(analytics?.sources || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const totalSourceVisits = sourceEntries.reduce((sum, [, c]) => sum + c, 0) || 1;
 
   const regionNames =
     typeof Intl !== 'undefined' && typeof Intl.DisplayNames !== 'undefined'
@@ -498,9 +508,10 @@ export default function AdminPage() {
             <div className="font-mc-heading text-2xl font-bold text-[#1E1E1E] dark:text-[#F1F5F9] my-1">
               {totalVisits.toLocaleString()}
             </div>
-            <div className="font-mc-mono text-[11px] text-[#555555] dark:text-[#94A3B8] flex items-center justify-between">
-              <span>المستخدمين الفريدين:</span>
-              <span className="font-bold text-[#0284C7]">{uniqueVisitors.toLocaleString()}</span>
+            <div className="font-mc-mono text-[11px] text-[#555555] dark:text-[#94A3B8] flex items-center justify-between gap-2">
+              <span>👤 بشر: <b className="text-[#10B981]">{humanVisits.toLocaleString()}</b></span>
+              <span>🤖 بوت: <b className="text-[#D97706]">{botVisits.toLocaleString()}</b></span>
+              <span>فريد: <b className="text-[#0284C7]">{uniqueVisitors.toLocaleString()}</b></span>
             </div>
           </div>
 
@@ -511,15 +522,15 @@ export default function AdminPage() {
                 <Search className="w-4 h-4 text-[#5B8731]" />
                 البذور المحللة (Analyzed)
               </span>
-              <span className="text-[10px] bg-[#5B8731]/20 text-[#5B8731] px-1 font-bold">ENGINE</span>
+              <span className="text-[10px] bg-[#5B8731]/20 text-[#5B8731] px-1 font-bold">WASM + API</span>
             </div>
             <div className="font-mc-heading text-2xl font-bold text-[#5B8731] dark:text-[#84CC16] my-1">
               {seedsAnalyzed.toLocaleString()}
             </div>
             <div className="font-mc-mono text-[11px] text-[#555555] dark:text-[#94A3B8] flex items-center justify-between">
-              <span>نسبة الإنجاز لكل زائر:</span>
+              <span>متوسط لكل زائر بشري:</span>
               <span className="font-bold text-[#5B8731]">
-                {totalVisits ? ((seedsAnalyzed / totalVisits) * 100).toFixed(0) : 0}%
+                {humanVisits ? (seedsAnalyzed / humanVisits).toFixed(1) : '0.0'}
               </span>
             </div>
           </div>
@@ -537,8 +548,12 @@ export default function AdminPage() {
               {seedsFound.toLocaleString()}
             </div>
             <div className="font-mc-mono text-[11px] text-[#555555] dark:text-[#94A3B8] flex items-center justify-between">
-              <span>عمليات تطابق ناجحة:</span>
-              <span className="font-bold text-[#D97706]">100%</span>
+              <span>نسبة من الفحوصات:</span>
+              <span className="font-bold text-[#D97706]">
+                {seedsAnalyzed + seedsFound > 0
+                  ? `${Math.round((seedsFound / (seedsAnalyzed + seedsFound)) * 100)}%`
+                  : '0%'}
+              </span>
             </div>
           </div>
 
@@ -547,17 +562,19 @@ export default function AdminPage() {
             <div className="flex items-center justify-between text-[#555555] dark:text-[#94A3B8] font-mc-mono text-xs mb-1">
               <span className="font-bold flex items-center gap-1.5">
                 <Activity className="w-4 h-4 text-[#BE185D]" />
-                سرعة المحرك (C Latency)
+                سرعة الفحص الفعلية
               </span>
-              <span className="text-[10px] bg-[#BE185D]/20 text-[#BE185D] px-1 font-bold">C99 FAST</span>
+              <span className="text-[10px] bg-[#BE185D]/20 text-[#BE185D] px-1 font-bold">AVG MS</span>
             </div>
             <div className="font-mc-heading text-2xl font-bold text-[#BE185D] dark:text-[#EC4899] my-1 flex items-center gap-1">
-              <span>~14ms</span>
-              <span className="text-xs font-mc-mono text-[#10B981]">⚡ فائق</span>
+              <span dir="ltr">{avgLatencyMs !== null ? `${avgLatencyMs}ms` : '—'}</span>
+              <span className="text-xs font-mc-mono text-[#10B981]">
+                {avgLatencyMs !== null ? '⚡ فعلي' : 'بانتظار فحص'}
+              </span>
             </div>
             <div className="font-mc-mono text-[11px] text-[#555555] dark:text-[#94A3B8] flex items-center justify-between">
-              <span>حالة خادم Cubiomes:</span>
-              <span className="font-bold text-[#10B981]">جاهز ومستقر</span>
+              <span>حالة المحرك:</span>
+              <span className="font-bold text-[#10B981]">WASM + C99 نشط</span>
             </div>
           </div>
         </div>
@@ -832,6 +849,77 @@ export default function AdminPage() {
           </div>
         </div>
 
+        {/* Devices & Traffic Sources Breakdown */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="bg-[#D8D8D8] dark:bg-[#1A1D24] border-t-2 border-l-2 border-[#FFFFFF] dark:border-[#2D333F] border-b-2 border-r-2 border-[#555555] dark:border-[#0E1014] p-5 shadow-[2px_2px_0_rgba(0,0,0,0.2)]">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#7B7B7B]/30">
+              <h3 className="font-mc-heading text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+                توزيع الأجهزة (بشر مقابل روبوتات البحث)
+              </h3>
+              <span className="font-mc-mono text-[10px] text-[#5B8731]">DEVICES</span>
+            </div>
+            <div className="space-y-2.5 font-mc-mono text-xs">
+              {deviceEntries.length === 0 ? (
+                <div className="p-5 text-center text-[#777777] dark:text-[#94A3B8] border border-dashed border-[#7B7B7B]/40">
+                  بانتظار تسجيل أول جهاز.
+                </div>
+              ) : (
+                deviceEntries.map(([dev, count]) => {
+                  const pct = Math.round((count / totalDeviceVisits) * 100);
+                  const label =
+                    dev === 'bot' ? '🤖 روبوتات فهرسة (Bots)' : dev === 'mobile' ? '📱 جوال (Mobile)' : '💻 كمبيوتر (Desktop)';
+                  const barCls =
+                    dev === 'bot' ? 'bg-[#D97706]' : dev === 'mobile' ? 'bg-[#10B981]' : 'bg-[#0284C7]';
+                  return (
+                    <div key={dev} className="space-y-1">
+                      <div className="flex justify-between text-[11px]">
+                        <span className="font-bold">{label}</span>
+                        <span>{count} ({pct}%)</span>
+                      </div>
+                      <div className="w-full bg-[#BDBDBD] dark:bg-[#121316] h-2.5 overflow-hidden border border-[#7B7B7B]/30">
+                        <div className={`h-full ${barCls} transition-all duration-500`} style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="bg-[#D8D8D8] dark:bg-[#1A1D24] border-t-2 border-l-2 border-[#FFFFFF] dark:border-[#2D333F] border-b-2 border-r-2 border-[#555555] dark:border-[#0E1014] p-5 shadow-[2px_2px_0_rgba(0,0,0,0.2)]">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#7B7B7B]/30">
+              <h3 className="font-mc-heading text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+                مصادر قدوم الزوار (Traffic Sources)
+              </h3>
+              <span className="font-mc-mono text-[10px] text-[#0284C7]">REFERRER</span>
+            </div>
+            <div className="space-y-2 font-mc-mono text-xs">
+              {sourceEntries.length === 0 ? (
+                <div className="p-5 text-center text-[#777777] dark:text-[#94A3B8] border border-dashed border-[#7B7B7B]/40">
+                  بانتظار تسجيل مصادر الزيارات.
+                </div>
+              ) : (
+                sourceEntries.map(([src, count]) => {
+                  const pct = Math.round((count / totalSourceVisits) * 100);
+                  return (
+                    <div
+                      key={src}
+                      className="flex items-center justify-between p-2 bg-[#EFEFEF] dark:bg-[#121316] border border-[#7B7B7B]/25"
+                    >
+                      <span className="font-bold text-[#1E1E1E] dark:text-[#F1F5F9]" dir="ltr">
+                        {src === 'Direct' ? '🔗 دخول مباشر (Direct)' : src}
+                      </span>
+                      <span className="text-[#0369A1] dark:text-[#38BDF8] font-bold">
+                        {count} ({pct}%)
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
         {/* Live Activity Feed Table */}
         <div className="bg-[#D8D8D8] dark:bg-[#1A1D24] border-t-2 border-l-2 border-[#FFFFFF] dark:border-[#2D333F] border-b-2 border-r-2 border-[#555555] dark:border-[#0E1014] p-5 shadow-[2px_2px_0_rgba(0,0,0,0.2)]">
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#7B7B7B]/30">
@@ -854,6 +942,7 @@ export default function AdminPage() {
                   <th className="p-2.5">نوع العملية (Type)</th>
                   <th className="p-2.5">تفاصيل الحدث (Details)</th>
                   <th className="p-2.5">الموقع (IP Geo)</th>
+                  <th className="p-2.5">الجهاز / المصدر</th>
                   <th className="p-2.5">الإصدار (Version)</th>
                   <th className="p-2.5">النسخة (Edition)</th>
                   <th className="p-2.5">زمن المعالجة</th>
@@ -862,7 +951,7 @@ export default function AdminPage() {
               <tbody className="divide-y divide-[#7B7B7B]/20">
                 {(!analytics?.recent_events || analytics.recent_events.length === 0) ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-[#777777] dark:text-[#94A3B8] font-mc-mono text-xs">
+                    <td colSpan={8} className="p-8 text-center text-[#777777] dark:text-[#94A3B8] font-mc-mono text-xs">
                       ⚡ السجل الميداني فارغ حالياً - سيتم تدوين العمليات فور استخدام الزوار للموقع.
                     </td>
                   </tr>
@@ -890,13 +979,22 @@ export default function AdminPage() {
                         )}
                       </td>
                       <td className="p-2.5 font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
-                        {evt.details}
+                        {evt.details === 'User loaded SeedLens main app' ? 'دخول زائر للمنصة' : evt.details}
                       </td>
                       <td className="p-2.5 text-[#555555] dark:text-[#94A3B8] whitespace-nowrap">
                         {evt.location ? (
                           <span className="inline-flex items-center gap-1" dir="ltr">
                             <span>{countryToFlag(evt.location.split(' · ')[0])}</span>
                             <span>{evt.location}</span>
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="p-2.5 text-[#555555] dark:text-[#94A3B8] whitespace-nowrap text-[11px]">
+                        {evt.device || evt.source ? (
+                          <span dir="ltr">
+                            {evt.device || '—'}{evt.source && evt.source !== 'Direct' ? ` · ${evt.source}` : ''}
                           </span>
                         ) : (
                           '—'

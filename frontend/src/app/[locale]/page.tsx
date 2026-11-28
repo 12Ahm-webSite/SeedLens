@@ -39,6 +39,7 @@ export default function LocalizedHome() {
           action: 'track_visit',
           visitorHash: vid,
           edition: selectedEdition,
+          referrer: typeof document !== 'undefined' ? document.referrer : '',
         }),
       }).catch(() => {});
     } catch {

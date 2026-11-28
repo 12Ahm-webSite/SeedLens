@@ -12,13 +12,32 @@ export interface AnalyzeSeedParams {
 
 const isStaticOnly = process.env.NEXT_PUBLIC_STATIC_EXPORT === '1';
 
+function reportWasmTelemetry(payload: Record<string, unknown>): void {
+  if (isStaticOnly || typeof window === 'undefined') return;
+  fetch('/api/analytics', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export async function analyzeSeed({
   seed,
   version = '1.20.6',
 }: AnalyzeSeedParams): Promise<AnalyzeSuccessResponse> {
   if (typeof window !== 'undefined') {
     try {
-      return await analyzeSeedWasm(seed, version);
+      const t0 = performance.now();
+      const res = await analyzeSeedWasm(seed, version);
+      reportWasmTelemetry({
+        action: 'track_analyze',
+        seed: res.seed_string || seed,
+        version,
+        edition: 'java',
+        latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+      });
+      return res;
     } catch (wasmErr) {
       if (isStaticOnly) {
         throw wasmErr;
@@ -53,7 +72,17 @@ export async function findDreamSeed(
 ): Promise<WishlistMatchResult> {
   if (typeof window !== 'undefined') {
     try {
-      return await findDreamSeedWasm(query);
+      const res = await findDreamSeedWasm(query);
+      if (res?.seed) {
+        reportWasmTelemetry({
+          action: 'track_find',
+          preset: res.matchedPreset || 'custom',
+          version: res.version || query.version || '1.21.4',
+          matchedSeed: res.seed,
+          latencyMs: res.searchTimeMs || 35,
+        });
+      }
+      return res;
     } catch (wasmErr) {
       if (isStaticOnly) {
         throw wasmErr;

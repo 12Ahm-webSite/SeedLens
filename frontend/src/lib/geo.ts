@@ -6,6 +6,13 @@ export interface GeoInfo {
   ipHash?: string;
 }
 
+export interface ClientContextInfo {
+  isBot: boolean;
+  device: 'desktop' | 'mobile' | 'bot';
+  browser: string;
+  source: string;
+}
+
 const geoCache = new Map<string, { country: string; city?: string }>();
 
 export function extractClientIp(headers: Headers): string {
@@ -100,4 +107,46 @@ export async function resolveGeoFromHeaders(headers: Headers): Promise<GeoInfo> 
   }
 
   return { country: 'UNKNOWN', city: headerCity, ipHash };
+}
+
+export function parseClientContext(headers: Headers, explicitReferrer?: string): ClientContextInfo {
+  const ua = (headers.get('user-agent') || '').trim();
+  const uaLower = ua.toLowerCase();
+
+  const botMatch = uaLower.match(
+    /(googlebot|bingbot|yandex|duckduckbot|baiduspider|applebot|slurp|facebookexternalhit|twitterbot|discordbot|telegrambot|whatsapp|semrush|ahrefs|mj12bot|headlesschrome|puppeteer|playwright|lighthouse|vercel|bot|crawl|spider)/
+  );
+
+  let browser = 'Unknown';
+  if (botMatch) {
+    const token = botMatch[1];
+    if (token.includes('google')) browser = 'Googlebot';
+    else if (token.includes('bing')) browser = 'Bingbot';
+    else if (token.includes('vercel')) browser = 'Vercel Check';
+    else browser = 'Crawler / Bot';
+  } else if (uaLower.includes('edg/')) browser = 'Edge';
+  else if (uaLower.includes('opr/') || uaLower.includes('opera')) browser = 'Opera';
+  else if (uaLower.includes('firefox/')) browser = 'Firefox';
+  else if (uaLower.includes('chrome/') || uaLower.includes('crios/')) browser = 'Chrome';
+  else if (uaLower.includes('safari/')) browser = 'Safari';
+
+  const isBot = Boolean(botMatch) || !ua;
+  const isMobile = !isBot && /android|iphone|ipad|ipod|mobile|blackberry|iemobile/i.test(ua);
+  const device: 'desktop' | 'mobile' | 'bot' = isBot ? 'bot' : isMobile ? 'mobile' : 'desktop';
+
+  let source = 'Direct';
+  const rawRef = (explicitReferrer || headers.get('referer') || '').trim();
+  if (rawRef) {
+    try {
+      const refUrl = new URL(rawRef);
+      const host = refUrl.hostname.replace(/^www\./, '').toLowerCase();
+      if (host && !host.includes('seedlens.is-cool.dev') && !host.includes('localhost')) {
+        source = host.slice(0, 48);
+      }
+    } catch {
+      // Ignore malformed referrer
+    }
+  }
+
+  return { isBot, device, browser, source };
 }

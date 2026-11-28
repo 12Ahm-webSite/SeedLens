@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getAnalytics, recordVisit, resetAnalytics } from '@/lib/analytics';
+import { getAnalytics, recordAnalyze, recordFind, recordVisit, resetAnalytics } from '@/lib/analytics';
 import { verifyAdminPin, setAdminPin, normalizePin } from '@/lib/adminAuth';
-import { resolveGeoFromHeaders } from '@/lib/geo';
+import { parseClientContext, resolveGeoFromHeaders } from '@/lib/geo';
 
 export async function GET(req: Request) {
   try {
@@ -33,13 +33,32 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-    const { action, visitorHash, edition, pin, currentPin, newPin } = body as {
+    const {
+      action,
+      visitorHash,
+      edition,
+      pin,
+      currentPin,
+      newPin,
+      referrer,
+      seed,
+      version,
+      preset,
+      matchedSeed,
+      latencyMs,
+    } = body as {
       action?: string;
       visitorHash?: string;
       edition?: string;
       pin?: string;
       currentPin?: string;
       newPin?: string;
+      referrer?: string;
+      seed?: string;
+      version?: string;
+      preset?: string;
+      matchedSeed?: string;
+      latencyMs?: number;
     };
 
     if (action === 'verify') {
@@ -52,11 +71,46 @@ export async function POST(req: Request) {
 
     if (action === 'track_visit') {
       const geo = await resolveGeoFromHeaders(req.headers);
+      const ctx = parseClientContext(req.headers, referrer);
       await recordVisit(visitorHash || geo.ipHash, {
         edition,
         country: geo.country,
         city: geo.city,
+        isBot: ctx.isBot,
+        device: ctx.device,
+        browser: ctx.browser,
+        source: ctx.source,
       });
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'track_analyze') {
+      const geo = await resolveGeoFromHeaders(req.headers);
+      const ctx = parseClientContext(req.headers);
+      const loc = geo.city ? `${geo.country} · ${geo.city}` : geo.country;
+      await recordAnalyze(
+        String(seed || ''),
+        String(version || '1.20.6'),
+        edition === 'bedrock' ? 'bedrock' : 'java',
+        typeof latencyMs === 'number' && latencyMs > 0 ? Math.round(latencyMs) : 12,
+        loc,
+        `${ctx.device} · ${ctx.browser}`
+      );
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'track_find') {
+      const geo = await resolveGeoFromHeaders(req.headers);
+      const ctx = parseClientContext(req.headers);
+      const loc = geo.city ? `${geo.country} · ${geo.city}` : geo.country;
+      await recordFind(
+        String(preset || 'custom'),
+        String(version || '1.21.4'),
+        String(matchedSeed || ''),
+        typeof latencyMs === 'number' && latencyMs > 0 ? Math.round(latencyMs) : 35,
+        loc,
+        `${ctx.device} · ${ctx.browser}`
+      );
       return NextResponse.json({ success: true });
     }
 
