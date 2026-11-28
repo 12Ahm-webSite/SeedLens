@@ -10,13 +10,11 @@ export function getSiteUrl(): string {
   }
 
   if (process.env.NODE_ENV === 'production') {
-    // In production without configured domain, warn and avoid emitting localhost:3000 into canonical metadata
-    if (typeof window === 'undefined') {
-      console.warn(
-        '[SeedLens SEO Warning]: NEXT_PUBLIC_SITE_URL is not defined in production. Set this environment variable to your verified production domain.'
-      );
+    const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+    if (vercelProd) {
+      return `https://${vercelProd.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
     }
-    return '';
+    return 'https://seedlens.is-cool.dev';
   }
 
   // Safe local development fallback

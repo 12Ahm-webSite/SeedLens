@@ -6,8 +6,8 @@
 
 SeedLens is a specialized high-performance tool for analyzing and exploring Minecraft world seeds. It calculates world generation deterministically using Cubiomes C simulation, locating strategic structure clusters, scenic building spots, and underground complexes within seconds.
 
-- **Website**: https://seedlens.app
-- **Documentation**: https://seedlens.app/documentation
+- **Website**: https://seedlens.is-cool.dev
+- **Documentation**: https://seedlens.is-cool.dev/documentation
 - **Supported Versions**: Minecraft Java 1.18.2, 1.19.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4 (Winter Drop / Pale Garden).
 - **Bedrock Parity**: 100% terrain, mountain, caldera, river, and biome parity for all 64-bit seeds in Minecraft 1.18+.
 

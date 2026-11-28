@@ -48,6 +48,7 @@ try {
     fs.renameSync(mwFile, tmpMwFile);
   }
   if (fs.existsSync(devTypesDir)) {
+    fs.rmSync(tmpDevTypesDir, { recursive: true, force: true });
     fs.renameSync(devTypesDir, tmpDevTypesDir);
   }
 

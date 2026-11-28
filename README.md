@@ -1,6 +1,9 @@
 # SeedLens
 
-Deterministic Minecraft Java world seed analysis engine built on top of Cubiomes.
+Deterministic Minecraft Java & Bedrock seed intelligence, reverse seed finder, anomaly detector, and interactive map built on top of Cubiomes & WebAssembly.
+
+- **Live Web App:** https://seedlens.is-cool.dev
+- **Documentation:** https://seedlens.is-cool.dev/documentation
 
 ## Features
 - **Structure Discovery & Viability**: Fast deterministic structure verification for Minecraft Java 1.20.6.
