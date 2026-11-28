@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getAnalytics, recordVisit, resetAnalytics } from '@/lib/analytics';
 import { verifyAdminPin, setAdminPin, normalizePin } from '@/lib/adminAuth';
+import { resolveGeoFromHeaders } from '@/lib/geo';
 
 export async function GET(req: Request) {
   try {
@@ -50,7 +51,12 @@ export async function POST(req: Request) {
     }
 
     if (action === 'track_visit') {
-      await recordVisit(visitorHash, { edition });
+      const geo = await resolveGeoFromHeaders(req.headers);
+      await recordVisit(visitorHash || geo.ipHash, {
+        edition,
+        country: geo.country,
+        city: geo.city,
+      });
       return NextResponse.json({ success: true });
     }
 

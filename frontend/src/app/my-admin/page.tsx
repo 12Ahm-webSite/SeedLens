@@ -22,6 +22,8 @@ import {
   CheckCircle2,
   RotateCcw,
   KeyRound,
+  Globe,
+  MapPin,
 } from 'lucide-react';
 import type { AnalyticsData } from '@/lib/analytics';
 
@@ -362,6 +364,33 @@ export default function AdminPage() {
   // Versions entries
   const versionEntries = Object.entries(analytics?.versions || {}).sort((a, b) => b[1] - a[1]);
   const totalVersionCount = Object.values(analytics?.versions || {}).reduce((a, b) => a + b, 0) || 1;
+
+  // Geo / IP entries
+  const countryEntries = Object.entries(analytics?.countries || {}).sort((a, b) => b[1] - a[1]);
+  const totalCountryVisits = countryEntries.reduce((sum, [, count]) => sum + count, 0) || 1;
+  const maxCountryCount = countryEntries.length > 0 ? Math.max(...countryEntries.map(([, c]) => c), 1) : 1;
+  const cityEntries = Object.entries(analytics?.cities || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+  const regionNames =
+    typeof Intl !== 'undefined' && typeof Intl.DisplayNames !== 'undefined'
+      ? new Intl.DisplayNames(['ar'], { type: 'region' })
+      : null;
+
+  const countryToFlag = (code: string): string => {
+    if (code === 'LOCAL') return '🏠';
+    if (!/^[A-Z]{2}$/.test(code)) return '🌐';
+    return String.fromCodePoint(...[...code].map((ch) => 127397 + ch.charCodeAt(0)));
+  };
+
+  const formatCountryName = (code: string): string => {
+    if (code === 'LOCAL') return 'محلي (Localhost)';
+    if (code === 'UNKNOWN') return 'غير محدد';
+    try {
+      return regionNames?.of(code) || code;
+    } catch {
+      return code;
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#C8C8C8] dark:bg-[#121316] text-[#1E1E1E] dark:text-[#E2E8F0] p-4 md:p-6 font-mc-body selection:bg-[#5B8731] selection:text-white">
@@ -705,6 +734,104 @@ export default function AdminPage() {
           </div>
         </div>
 
+        {/* Geo / IP Visitor Distribution Chart */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Countries Bar Chart (2 cols) */}
+          <div className="lg:col-span-2 bg-[#D8D8D8] dark:bg-[#1A1D24] border-t-2 border-l-2 border-[#FFFFFF] dark:border-[#2D333F] border-b-2 border-r-2 border-[#555555] dark:border-[#0E1014] p-5 shadow-[2px_2px_0_rgba(0,0,0,0.2)]">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#7B7B7B]/30">
+              <div className="flex items-center gap-2">
+                <Globe className="w-5 h-5 text-[#0284C7]" />
+                <h2 className="font-mc-heading text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+                  رسم بياني لتوزيع الزوار جغرافياً عبر IP (Geo Distribution)
+                </h2>
+              </div>
+              <span className="font-mc-mono text-[10px] bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] px-2 py-0.5 font-bold">
+                {countryEntries.length} دولة / مصدر
+              </span>
+            </div>
+
+            <div className="space-y-3 font-mc-mono text-xs">
+              {countryEntries.length === 0 ? (
+                <div className="p-8 text-center text-[#777777] dark:text-[#94A3B8] border border-dashed border-[#7B7B7B]/40">
+                  <Globe className="w-8 h-8 text-[#0284C7] mx-auto mb-2 opacity-60" />
+                  <p className="font-bold text-[#1E1E1E] dark:text-[#F1F5F9] mb-1">
+                    بانتظار تسجيل أول موقع جغرافي عبر IP
+                  </p>
+                  <p className="text-[11px]">
+                    عند دخول الزوار للموقع سيتم رصد الدولة والمدينة تلقائياً من ترويسة IP دون حفظ عناوين IP الخام.
+                  </p>
+                </div>
+              ) : (
+                countryEntries.slice(0, 10).map(([code, count]) => {
+                  const pct = Math.round((count / totalCountryVisits) * 100);
+                  const barWidth = Math.max(4, Math.round((count / maxCountryCount) * 100));
+                  return (
+                    <div key={code} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-[#1E1E1E] dark:text-[#F1F5F9] flex items-center gap-1.5">
+                          <span className="text-sm leading-none">{countryToFlag(code)}</span>
+                          <span>{formatCountryName(code)}</span>
+                          <span className="text-[10px] text-[#777777] dark:text-[#94A3B8]" dir="ltr">
+                            ({code})
+                          </span>
+                        </span>
+                        <span className="font-bold text-[#0369A1] dark:text-[#38BDF8]">
+                          {count} زيارة ({pct}%)
+                        </span>
+                      </div>
+                      <div className="w-full bg-[#BDBDBD] dark:bg-[#121316] h-3 overflow-hidden border border-[#7B7B7B]/30">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#38BDF8] transition-all duration-500"
+                          style={{ width: `${barWidth}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Top Cities Card (1 col) */}
+          <div className="bg-[#D8D8D8] dark:bg-[#1A1D24] border-t-2 border-l-2 border-[#FFFFFF] dark:border-[#2D333F] border-b-2 border-r-2 border-[#555555] dark:border-[#0E1014] p-5 shadow-[2px_2px_0_rgba(0,0,0,0.2)]">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#7B7B7B]/30">
+              <div className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-[#10B981]" />
+                <h3 className="font-mc-heading text-xs font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+                  أكثر المدن زيارةً (Top Cities)
+                </h3>
+              </div>
+              <span className="font-mc-mono text-[10px] text-[#10B981]">IP GEO</span>
+            </div>
+
+            <div className="space-y-2.5 font-mc-mono text-xs">
+              {cityEntries.length === 0 ? (
+                <div className="p-6 text-center text-[#777777] dark:text-[#94A3B8] text-[11px] border border-dashed border-[#7B7B7B]/40">
+                  لا توجد مدن مسجلة بعد.
+                </div>
+              ) : (
+                cityEntries.map(([key, count]) => {
+                  const [cCode, cName] = key.split('|');
+                  return (
+                    <div
+                      key={key}
+                      className="flex items-center justify-between p-2 bg-[#EFEFEF] dark:bg-[#121316] border border-[#7B7B7B]/25"
+                    >
+                      <span className="flex items-center gap-1.5 font-bold text-[#1E1E1E] dark:text-[#F1F5F9] truncate">
+                        <span>{countryToFlag(cCode)}</span>
+                        <span className="truncate">{cName || cCode}</span>
+                      </span>
+                      <span className="px-1.5 py-0.5 bg-[#10B981]/20 text-[#047857] dark:text-[#34D399] font-bold text-[10px] shrink-0">
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
         {/* Live Activity Feed Table */}
         <div className="bg-[#D8D8D8] dark:bg-[#1A1D24] border-t-2 border-l-2 border-[#FFFFFF] dark:border-[#2D333F] border-b-2 border-r-2 border-[#555555] dark:border-[#0E1014] p-5 shadow-[2px_2px_0_rgba(0,0,0,0.2)]">
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-[#7B7B7B]/30">
@@ -726,6 +853,7 @@ export default function AdminPage() {
                   <th className="p-2.5">الوقت (Timestamp)</th>
                   <th className="p-2.5">نوع العملية (Type)</th>
                   <th className="p-2.5">تفاصيل الحدث (Details)</th>
+                  <th className="p-2.5">الموقع (IP Geo)</th>
                   <th className="p-2.5">الإصدار (Version)</th>
                   <th className="p-2.5">النسخة (Edition)</th>
                   <th className="p-2.5">زمن المعالجة</th>
@@ -734,7 +862,7 @@ export default function AdminPage() {
               <tbody className="divide-y divide-[#7B7B7B]/20">
                 {(!analytics?.recent_events || analytics.recent_events.length === 0) ? (
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-[#777777] dark:text-[#94A3B8] font-mc-mono text-xs">
+                    <td colSpan={7} className="p-8 text-center text-[#777777] dark:text-[#94A3B8] font-mc-mono text-xs">
                       ⚡ السجل الميداني فارغ حالياً - سيتم تدوين العمليات فور استخدام الزوار للموقع.
                     </td>
                   </tr>
@@ -763,6 +891,16 @@ export default function AdminPage() {
                       </td>
                       <td className="p-2.5 font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
                         {evt.details}
+                      </td>
+                      <td className="p-2.5 text-[#555555] dark:text-[#94A3B8] whitespace-nowrap">
+                        {evt.location ? (
+                          <span className="inline-flex items-center gap-1" dir="ltr">
+                            <span>{countryToFlag(evt.location.split(' · ')[0])}</span>
+                            <span>{evt.location}</span>
+                          </span>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="p-2.5 text-[#555555] dark:text-[#94A3B8]">
                         {evt.version || '—'}

@@ -11,6 +11,7 @@ export interface AnalyticsEvent {
   details: string;
   version?: string;
   edition?: string;
+  location?: string;
   latency_ms?: number;
 }
 
@@ -25,6 +26,8 @@ export interface AnalyticsData {
     bedrock: number;
   };
   versions: Record<string, number>;
+  countries?: Record<string, number>;
+  cities?: Record<string, number>;
   daily_activity: Record<string, { visits: number; analyses: number; finds: number }>;
   recent_events: AnalyticsEvent[];
   last_updated: string;
@@ -73,6 +76,8 @@ function getInitialData(): AnalyticsData {
       bedrock: 0,
     },
     versions: {},
+    countries: {},
+    cities: {},
     daily_activity: {},
     recent_events: [],
     last_updated: new Date().toISOString(),
@@ -165,7 +170,10 @@ export async function getAnalytics(): Promise<AnalyticsData> {
   return memoryCache;
 }
 
-export async function recordVisit(visitorHash?: string, metadata?: { edition?: string }): Promise<void> {
+export async function recordVisit(
+  visitorHash?: string,
+  metadata?: { edition?: string; country?: string; city?: string }
+): Promise<void> {
   const data = await getAnalytics();
   const today = new Date().toISOString().split('T')[0];
 
@@ -187,11 +195,23 @@ export async function recordVisit(visitorHash?: string, metadata?: { edition?: s
     data.editions.java = (data.editions.java || 0) + 1;
   }
 
+  const countryCode = metadata?.country || 'UNKNOWN';
+  const cityLabel = metadata?.city?.trim();
+  if (!data.countries) data.countries = {};
+  data.countries[countryCode] = (data.countries[countryCode] || 0) + 1;
+  if (cityLabel) {
+    if (!data.cities) data.cities = {};
+    const cityKey = `${countryCode}|${cityLabel}`;
+    data.cities[cityKey] = (data.cities[cityKey] || 0) + 1;
+  }
+
   if (!data.daily_activity) data.daily_activity = {};
   if (!data.daily_activity[today]) {
     data.daily_activity[today] = { visits: 0, analyses: 0, finds: 0 };
   }
   data.daily_activity[today].visits += 1;
+
+  const locationLabel = cityLabel ? `${countryCode} · ${cityLabel}` : countryCode;
 
   // Add event
   const event: AnalyticsEvent = {
@@ -200,6 +220,7 @@ export async function recordVisit(visitorHash?: string, metadata?: { edition?: s
     type: 'visit',
     details: 'User loaded SeedLens main app',
     edition: metadata?.edition || 'java',
+    location: locationLabel,
     latency_ms: 1,
   };
 
