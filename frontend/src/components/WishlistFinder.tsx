@@ -1,35 +1,34 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import {
   Sparkles,
-  Compass,
-  Hammer,
-  Swords,
-  Flower2,
-  Anchor,
-  Coins,
-  Sliders,
-  Copy,
+  Search,
   Check,
+  Copy,
+  RotateCcw,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  MapPin,
   ArrowRight,
   ArrowLeft,
-  MapPin,
-  Flame,
-  Search,
-  Mountain,
-  AlertTriangle,
-  Layers,
-  Zap,
+  ShieldAlert,
+  Loader2,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
-import { findDreamSeed } from '@/lib/api';
-import { SUPPORTED_VERSIONS, getVersionFeatures } from '@/lib/validation';
-import type {
-  PlaystylePresetId,
-  WishlistQuery,
-  WishlistMatchResult,
-} from '@/types/seedlens';
+import { SUPPORTED_VERSIONS, getVersionFeatures, validateVersion } from '@/lib/validation';
+import {
+  BIOME_CATALOG,
+  STRUCTURE_CATALOG,
+  executeSmartSeedSearch,
+  type CardinalDirection,
+  type MinecraftEdition,
+  type ParsedSearchCriteria,
+  type SmartSearchCandidateResult,
+  type SupportedBiomeId,
+  type SupportedStructureId,
+} from '@/lib/smartSeedSearch';
 
 interface WishlistFinderProps {
   selectedVersion: string;
@@ -37,730 +36,694 @@ interface WishlistFinderProps {
   onSelectSeed: (seed: string, version: string) => void;
 }
 
+interface QuickCombo {
+  id: string;
+  ar: string;
+  en: string;
+  structures: SupportedStructureId[];
+  biomes: SupportedBiomeId[];
+  maxDistance: number;
+  spawnNear: boolean;
+  closeTogether: boolean;
+  wantsAnomaly?: boolean;
+}
+
+const QUICK_COMBOS: QuickCombo[] = [
+  {
+    id: 'village_cherry',
+    ar: '🌸 قرية + غابة كرز',
+    en: '🌸 Village + Cherry Grove',
+    structures: ['Village'],
+    biomes: ['cherry_grove'],
+    maxDistance: 2000,
+    spawnNear: true,
+    closeTogether: true,
+  },
+  {
+    id: 'mansion_close',
+    ar: '🏰 قصر الغابة + قرية (<1000m)',
+    en: '🏰 Mansion + Village (<1000m)',
+    structures: ['Woodland Mansion', 'Village'],
+    biomes: [],
+    maxDistance: 1000,
+    spawnNear: true,
+    closeTogether: true,
+  },
+  {
+    id: 'trial_ancient',
+    ar: '⚔️ غرف محاكمة + مدينة قديمة',
+    en: '⚔️ Trial Chambers + Ancient City',
+    structures: ['Trial Chambers', 'Ancient City'],
+    biomes: [],
+    maxDistance: 2000,
+    spawnNear: true,
+    closeTogether: true,
+  },
+  {
+    id: 'island_village',
+    ar: '🏝️ جزيرة نجاة + قرية',
+    en: '🏝️ Survival Island + Village',
+    structures: ['Village'],
+    biomes: ['isolated_island'],
+    maxDistance: 2500,
+    spawnNear: true,
+    closeTogether: false,
+  },
+  {
+    id: 'glitch',
+    ar: '🌀 بذرة قلتش نادرة',
+    en: '🌀 Rare Glitch Seed',
+    structures: [],
+    biomes: [],
+    maxDistance: 2500,
+    spawnNear: false,
+    closeTogether: false,
+    wantsAnomaly: true,
+  },
+];
+
 export default function WishlistFinder({
   selectedVersion,
   onVersionChange,
   onSelectSeed,
 }: WishlistFinderProps) {
-  const { t, dir, locale } = useLanguage();
+  const { locale, dir } = useLanguage();
+  const isAr = locale === 'ar';
 
-  const [activePreset, setActivePreset] = useState<PlaystylePresetId | null>(
-    'mega_builder'
-  );
-  const [minScenicScore, setMinScenicScore] = useState<number>(70);
-  const [minBuildingScore, setMinBuildingScore] = useState<number>(80);
-  const [landmarkType, setLandmarkType] = useState<string>('any');
-  const [clusterCategory, setClusterCategory] = useState<string>('any');
+  const [edition, setEdition] = useState<MinecraftEdition>('java');
+  const [version, setVersion] = useState<string>(() => validateVersion(selectedVersion).version);
+  const [selectedStructures, setSelectedStructures] = useState<SupportedStructureId[]>(['Village']);
+  const [selectedBiomes, setSelectedBiomes] = useState<SupportedBiomeId[]>(['cherry_grove']);
   const [maxDistance, setMaxDistance] = useState<number>(2000);
+  const [mandatoryDistance, setMandatoryDistance] = useState<boolean>(false);
+  const [direction, setDirection] = useState<CardinalDirection | 'any'>('any');
+  const [spawnNear, setSpawnNear] = useState<boolean>(true);
+  const [closeTogether, setCloseTogether] = useState<boolean>(true);
+  const [wantsAnomaly, setWantsAnomaly] = useState<boolean>(false);
 
   const [isSearching, setIsSearching] = useState(false);
+  const [progressInfo, setProgressInfo] = useState<{ checked: number; total: number; seed: string }>({
+    checked: 0,
+    total: 0,
+    seed: '',
+  });
+  const [results, setResults] = useState<SmartSearchCandidateResult[] | null>(null);
+  const [searchMeta, setSearchMeta] = useState<{ scanned: number; elapsedMs: number } | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [matchResult, setMatchResult] = useState<WishlistMatchResult | null>(
-    null
-  );
-  const [copiedSeed, setCopiedSeed] = useState(false);
-  const [copiedTp, setCopiedTp] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Version features
-  const features = getVersionFeatures(selectedVersion);
+  const abortRef = useRef<AbortController | null>(null);
+  const ArrowIcon = dir === 'rtl' ? ArrowLeft : ArrowRight;
+  const features = getVersionFeatures(version);
 
-  // Automatically adapt selected filters when user switches Minecraft version
-  useEffect(() => {
-    if (!features.hasCherryGroves && landmarkType === 'cherry_caldera') {
-      setLandmarkType('mountain_crater');
-    }
-    if (!features.hasPaleGarden && landmarkType === 'pale_garden') {
-      setLandmarkType(features.hasCherryGroves ? 'cherry_caldera' : 'mountain_crater');
-    }
-    if (!features.hasAncientCity && clusterCategory === 'abyssal_hub') {
-      setClusterCategory('trading_metropolis');
-    }
-  }, [selectedVersion, features.hasCherryGroves, features.hasPaleGarden, features.hasAncientCity, landmarkType, clusterCategory]);
+  const isStructureAvailable = (id: SupportedStructureId): boolean => {
+    if (id === 'Ancient City') return features.hasAncientCity;
+    if (id === 'Trail Ruins') return features.hasTrailRuins;
+    if (id === 'Trial Chambers') return features.hasTrialChambers;
+    return true;
+  };
 
-  // Apply playstyle presets dynamically based on the active version
-  const handleSelectPreset = (preset: PlaystylePresetId) => {
-    setActivePreset(preset);
+  const isBiomeAvailable = (id: SupportedBiomeId): boolean => {
+    if (id === 'cherry_grove') return features.hasCherryGroves;
+    if (id === 'pale_garden') return features.hasPaleGarden;
+    return true;
+  };
+
+  const handleVersionChange = (nextVer: string) => {
+    const resolved = validateVersion(nextVer).version;
+    setVersion(resolved);
+    const nextFeat = getVersionFeatures(resolved);
+    setSelectedStructures((prev) =>
+      prev.filter((s) => {
+        if (s === 'Ancient City') return nextFeat.hasAncientCity;
+        if (s === 'Trail Ruins') return nextFeat.hasTrailRuins;
+        if (s === 'Trial Chambers') return nextFeat.hasTrialChambers;
+        return true;
+      })
+    );
+    setSelectedBiomes((prev) =>
+      prev.filter((b) => {
+        if (b === 'cherry_grove') return nextFeat.hasCherryGroves;
+        if (b === 'pale_garden') return nextFeat.hasPaleGarden;
+        return true;
+      })
+    );
+    if (onVersionChange) onVersionChange(resolved);
+  };
+
+  const toggleStructure = (id: SupportedStructureId) => {
+    if (!isStructureAvailable(id)) return;
+    setSelectedStructures((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleBiome = (id: SupportedBiomeId) => {
+    if (!isBiomeAvailable(id)) return;
+    setSelectedBiomes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const applyCombo = (combo: QuickCombo) => {
+    setSelectedStructures(combo.structures.filter((s) => isStructureAvailable(s)));
+    setSelectedBiomes(combo.biomes.filter((b) => isBiomeAvailable(b)));
+    setMaxDistance(combo.maxDistance);
+    setMandatoryDistance(combo.maxDistance <= 1000);
+    setSpawnNear(combo.spawnNear);
+    setCloseTogether(combo.closeTogether);
+    setWantsAnomaly(Boolean(combo.wantsAnomaly));
+    setDirection('any');
+  };
+
+  const handleReset = () => {
+    setEdition('java');
+    setSelectedStructures([]);
+    setSelectedBiomes([]);
+    setMaxDistance(2000);
+    setMandatoryDistance(false);
+    setDirection('any');
+    setSpawnNear(true);
+    setCloseTogether(false);
+    setWantsAnomaly(false);
+    setResults(null);
     setSearchError(null);
+  };
 
-    switch (preset) {
-      case 'mega_builder':
-        setLandmarkType('prime_building_basin');
-        setMinBuildingScore(85);
-        setMinScenicScore(60);
-        setClusterCategory('any');
-        setMaxDistance(1500);
-        break;
-      case 'dungeon_raider':
-        setLandmarkType('any');
-        setMinBuildingScore(40);
-        setMinScenicScore(50);
-        if (features.hasTrialChambers) {
-          setClusterCategory('trial_or_abyssal');
-        } else if (features.hasAncientCity) {
-          setClusterCategory('abyssal_hub');
-        } else {
-          setClusterCategory('strategic_mega_hub');
-        }
-        setMaxDistance(2000);
-        break;
-      case 'aesthetic_creator':
-        if (features.hasCherryGroves) {
-          setLandmarkType('cherry_caldera');
-        } else {
-          setLandmarkType('mountain_crater');
-        }
-        setMinScenicScore(90);
-        setMinBuildingScore(60);
-        setClusterCategory('any');
-        setMaxDistance(2500);
-        break;
-      case 'castaway_survivor':
-        setLandmarkType('isolated_island');
-        setMinScenicScore(70);
-        setMinBuildingScore(50);
-        setClusterCategory('any');
-        setMaxDistance(1000);
-        break;
-      case 'economy_mogul':
-        setLandmarkType('any');
-        setMinScenicScore(50);
-        setMinBuildingScore(75);
-        setClusterCategory('trading_metropolis');
-        setMaxDistance(2000);
-        break;
-      case 'glitch_hunter':
-        setLandmarkType('anomaly');
-        setMinScenicScore(90);
-        setMinBuildingScore(70);
-        setClusterCategory('any');
-        setMaxDistance(1500);
-        break;
+  const criteria: ParsedSearchCriteria = useMemo(() => {
+    const warnings: { ar: string; en: string }[] = [];
+    if (edition === 'bedrock' && selectedStructures.length > 0) {
+      warnings.push({
+        ar: 'ملاحظة فنية لـ Bedrock: التضاريس والبيومات متطابقة 100% مع Java، لكن إحداثيات الهياكل تختلف وتُوسم كـ غير محققة لـ Bedrock.',
+        en: 'Bedrock accuracy note: Terrain/biomes have 100% parity with Java, while structure coordinates differ and will be marked unverified for Bedrock.',
+      });
     }
+
+    let presetHint: ParsedSearchCriteria['presetHint'];
+    if (wantsAnomaly) presetHint = 'glitch_hunter';
+    else if (selectedBiomes.includes('cherry_grove')) presetHint = 'aesthetic_creator';
+    else if (selectedBiomes.includes('isolated_island')) presetHint = 'castaway_survivor';
+    else if (selectedBiomes.includes('prime_building_basin')) presetHint = 'mega_builder';
+    else if (selectedStructures.some((s) => s === 'Trial Chambers' || s === 'Ancient City')) presetHint = 'dungeon_raider';
+    else if (selectedStructures.includes('Village')) presetHint = 'economy_mogul';
+
+    return {
+      rawPrompt: 'checkbox-builder',
+      edition,
+      editionExplicit: true,
+      version,
+      versionExplicit: true,
+      structures: selectedStructures.map((type) => ({
+        type,
+        maxDistance,
+        mandatoryDistance,
+        direction: direction === 'any' ? undefined : direction,
+      })),
+      biomes: selectedBiomes,
+      spawnNear,
+      spawnRadius: maxDistance <= 1200 ? maxDistance : 800,
+      closeTogether,
+      maxDistance,
+      wantsAnomaly,
+      presetHint,
+      unsupportedMentions: [],
+      clarifications: [],
+      warnings,
+    };
+  }, [edition, version, selectedStructures, selectedBiomes, maxDistance, mandatoryDistance, direction, spawnNear, closeTogether, wantsAnomaly]);
+
+  const hasSelection = selectedStructures.length > 0 || selectedBiomes.length > 0 || wantsAnomaly;
+
+  const copyValue = (key: string, val: string) => {
+    navigator.clipboard.writeText(val);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
   };
 
-  const handleCustomChange = () => {
-    setActivePreset(null);
-  };
-
-  const handleSearch = async () => {
+  const handleStartSearch = async () => {
+    if (!hasSelection) return;
     setIsSearching(true);
     setSearchError(null);
-    setMatchResult(null);
+    setResults(null);
+    setProgressInfo({ checked: 0, total: 14, seed: '' });
+
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
-      const query: WishlistQuery = {
-        playstylePreset: activePreset || undefined,
-        landmarkType: landmarkType !== 'any' ? landmarkType : undefined,
-        minScenicScore,
-        minBuildingScore,
-        clusterCategory: clusterCategory !== 'any' ? clusterCategory : undefined,
-        maxSpawnDistance: maxDistance,
-        version: selectedVersion,
-      };
-
-      const result = await findDreamSeed(query);
-      setMatchResult(result);
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : 'Failed to discover matching seed.';
-      setSearchError(msg);
+      const out = await executeSmartSeedSearch(
+        criteria,
+        (checked, total, seed) => setProgressInfo({ checked, total, seed }),
+        controller.signal
+      );
+      setResults(out.results);
+      setSearchMeta({ scanned: out.seedsScanned, elapsedMs: out.elapsedMs });
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : 'Search failed.');
     } finally {
+      abortRef.current = null;
       setIsSearching(false);
     }
   };
 
-  const handleCopySeed = (seedStr: string) => {
-    navigator.clipboard.writeText(seedStr);
-    setCopiedSeed(true);
-    setTimeout(() => setCopiedSeed(false), 1800);
+  const handleCancelSearch = () => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
+    setIsSearching(false);
   };
 
-  const handleCopyTp = (tpStr: string) => {
-    navigator.clipboard.writeText(tpStr);
-    setCopiedTp(true);
-    setTimeout(() => setCopiedTp(false), 1800);
+  const formatDirectionLabel = (d: string) => {
+    const map: Record<string, { ar: string; en: string }> = {
+      north: { ar: 'شمال', en: 'North' },
+      south: { ar: 'جنوب', en: 'South' },
+      east: { ar: 'شرق', en: 'East' },
+      west: { ar: 'غرب', en: 'West' },
+    };
+    return map[d]?.[isAr ? 'ar' : 'en'] || d;
   };
 
-  // Configure dynamic presets adapting to the version
-  const presetsConfig = [
-    {
-      id: 'mega_builder' as PlaystylePresetId,
-      title: t.presetMegaBuilderTitle,
-      role: t.presetMegaBuilderRole,
-      desc: t.presetMegaBuilderDesc,
-      icon: Hammer,
-      badge: 'Building ≥ 85%',
-      colorClass: 'border-[#5B8731] hover:border-[#89BD44] bg-[#5B8731]/10',
-      activeClass:
-        'border-[#89BD44] bg-[#5B8731]/20 shadow-[0_0_15px_rgba(91,135,49,0.35)]',
-      iconColor: 'text-[#89BD44]',
-    },
-    {
-      id: 'dungeon_raider' as PlaystylePresetId,
-      title: t.presetDungeonRaiderTitle,
-      role: t.presetDungeonRaiderRole,
-      desc: features.hasTrialChambers
-        ? t.presetDungeonRaiderDesc
-        : features.hasAncientCity
-        ? t.presetDungeonRaiderDesc119_120
-        : t.presetDungeonRaiderDesc118,
-      icon: Swords,
-      badge: features.hasTrialChambers
-        ? 'Trial & Deep City'
-        : features.hasAncientCity
-        ? 'Ancient City (1.19+)'
-        : 'Outpost & Forts (1.18)',
-      colorClass: 'border-[#C86432] hover:border-[#E87E48] bg-[#C86432]/10',
-      activeClass:
-        'border-[#E87E48] bg-[#C86432]/20 shadow-[0_0_15px_rgba(200,100,50,0.35)]',
-      iconColor: 'text-[#E87E48]',
-    },
-    {
-      id: 'aesthetic_creator' as PlaystylePresetId,
-      title: t.presetAestheticCreatorTitle,
-      role: t.presetAestheticCreatorRole,
-      desc: features.hasCherryGroves
-        ? t.presetAestheticCreatorDesc
-        : t.presetAestheticCreatorDescLegacy,
-      icon: features.hasCherryGroves ? Flower2 : Mountain,
-      badge: features.hasCherryGroves ? 'Cherry & Peaks ≥ 90%' : 'C&C Peaks ≥ 90%',
-      colorClass: 'border-[#EC4899] hover:border-[#F472B6] bg-[#EC4899]/10',
-      activeClass:
-        'border-[#F472B6] bg-[#EC4899]/20 shadow-[0_0_15px_rgba(236,72,153,0.35)]',
-      iconColor: 'text-[#F472B6]',
-    },
-    {
-      id: 'castaway_survivor' as PlaystylePresetId,
-      title: t.presetCastawaySurvivorTitle,
-      role: t.presetCastawaySurvivorRole,
-      desc: t.presetCastawaySurvivorDesc,
-      icon: Anchor,
-      badge: 'Deep Ocean Island',
-      colorClass: 'border-[#0EA5E9] hover:border-[#38BDF8] bg-[#0EA5E9]/10',
-      activeClass:
-        'border-[#38BDF8] bg-[#0EA5E9]/20 shadow-[0_0_15px_rgba(14,165,233,0.35)]',
-      iconColor: 'text-[#38BDF8]',
-    },
-    {
-      id: 'economy_mogul' as PlaystylePresetId,
-      title: t.presetEconomyMogulTitle,
-      role: t.presetEconomyMogulRole,
-      desc: t.presetEconomyMogulDesc,
-      icon: Coins,
-      badge: 'Metropolis (2-3+ Close Villages)',
-      colorClass: 'border-[#D49B1E] hover:border-[#FADB44] bg-[#D49B1E]/10',
-      activeClass:
-        'border-[#FADB44] bg-[#D49B1E]/20 shadow-[0_0_15px_rgba(212,155,30,0.35)]',
-      iconColor: 'text-[#FADB44]',
-    },
-    {
-      id: 'glitch_hunter' as PlaystylePresetId,
-      title: t.presetGlitchHunterTitle,
-      role: t.presetGlitchHunterRole,
-      desc: t.presetGlitchHunterDesc,
-      icon: Zap,
-      badge: 'Glitch & Void',
-      colorClass: 'border-[#9333EA] hover:border-[#A855F7] bg-[#9333EA]/10',
-      activeClass:
-        'border-[#A855F7] bg-[#9333EA]/20 shadow-[0_0_15px_rgba(147,51,234,0.35)]',
-      iconColor: 'text-[#C084FC]',
-    },
-  ];
+  const tierBadgeStyle = (tier: SmartSearchCandidateResult['matchTier']) => {
+    if (tier === 'Exact Match') return 'bg-[#5B8731] text-white border-[#89BD44]';
+    if (tier === 'Strong Match') return 'bg-[#0284C7] text-white border-[#38BDF8]';
+    return 'bg-[#D97706] text-white border-[#FBBF24]';
+  };
 
   return (
-    <div className="mc-panel p-5 sm:p-7 relative overflow-hidden transition-all duration-300">
-      {/* Background Decorative Grid */}
-      <div className="absolute -top-24 -end-24 w-72 h-72 bg-gradient-to-br from-[#89BD44]/15 to-transparent rounded-full blur-3xl pointer-events-none"></div>
-
-      {/* Top Header Banner with Dynamic Version Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
+    <div className="w-full mc-gui-panel p-4 sm:p-6 space-y-5 shadow-[3px_3px_0_#000000]">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#7B7B7B]/40">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#866043] text-[#FADB44] font-mc-mono text-xs font-bold mb-2 border-t-2 border-l-2 border-[#A87954] border-b-2 border-r-2 border-[#4E3523] shadow-[1px_1px_0_rgba(0,0,0,0.3)]">
-            <Sparkles className="w-3.5 h-3.5 text-[#FADB44] animate-pulse" />
-            <span>{t.wishlistHeroBadge}</span>
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-[#FADB44]" />
+            <h2 className="font-mc-heading text-lg font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+              {isAr ? 'مكتشف البذور الذكي — حدد خياراتك' : 'Smart Seed Discovery — Pick Your Checkboxes'}
+            </h2>
           </div>
-          <h2 className="font-mc-heading text-2xl sm:text-3xl text-[#1E1E1E] dark:text-[#F1F5F9] font-bold">
-            {t.wishlistTitle}
-          </h2>
-          <p className="text-sm text-[#4A4A4A] dark:text-[#94A3B8] mt-1 max-w-2xl leading-relaxed">
-            {t.wishlistSubtitle}
+          <p className="text-xs text-[#555555] dark:text-[#94A3B8] mt-1 font-medium">
+            {isAr
+              ? 'اختر الهياكل والبيومات والمسافة عبر مربعات الاختيار واضغط بحث ليخرج لك المحرك بذوراً حقيقية مُتحقَّقاً منها.'
+              : 'Check the structures, biomes, and distance limits you want — then search for real engine-verified seeds.'}
           </p>
         </div>
 
-        {/* Prominent Version Switcher directly inside Wishlist Finder */}
-        <div className="p-2.5 rounded bg-black/10 dark:bg-black/40 border border-[#9E9E9E] dark:border-[#444] shrink-0">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#1E1E1E] dark:text-[#F1F5F9] mb-1.5">
-            <Layers className="w-3.5 h-3.5 text-[#5B8731] shrink-0" />
-            <span>{t.selectedVersionLabel}</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={handleReset}
+          className="mc-button px-3 py-1.5 font-mc-mono text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+        >
+          <RotateCcw className="w-3.5 h-3.5 text-[#D97706]" />
+          <span>{isAr ? 'مسح الاختيارات' : 'Reset'}</span>
+        </button>
+      </div>
+
+      {/* Quick Combos */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-mc-mono font-bold text-[#555555] dark:text-[#94A3B8] me-1">
+          {isAr ? 'اختيارات جاهزة:' : 'Quick Combos:'}
+        </span>
+        {QUICK_COMBOS.map((combo) => (
+          <button
+            key={combo.id}
+            type="button"
+            onClick={() => applyCombo(combo)}
+            className="mc-button px-2.5 py-1 text-[11px] font-bold text-[#222] dark:text-[#CBD5E1] cursor-pointer"
+          >
+            {isAr ? combo.ar : combo.en}
+          </button>
+        ))}
+      </div>
+
+      {/* Row 1: Edition, Version, Direction, Distance */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-[#D2D2D2] dark:bg-[#14171F] p-3.5 border border-[#7B7B7B]/40 text-xs font-mc-mono">
+        <div>
+          <label className="block font-bold mb-1 text-[#333] dark:text-[#CBD5E1]">
+            {isAr ? '1. النسخة (Edition)' : '1. Edition'}
+          </label>
+          <select
+            value={edition}
+            onChange={(e) => setEdition(e.target.value as MinecraftEdition)}
+            className="w-full bg-white dark:bg-[#1E212B] border border-[#7B7B7B] px-2.5 py-1.5 font-bold"
+          >
+            <option value="java">Java Edition</option>
+            <option value="bedrock">Bedrock (Biomes Parity)</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block font-bold mb-1 text-[#333] dark:text-[#CBD5E1]">
+            {isAr ? '2. الإصدار (Version)' : '2. Version'}
+          </label>
+          <select
+            value={version}
+            onChange={(e) => handleVersionChange(e.target.value)}
+            className="w-full bg-white dark:bg-[#1E212B] border border-[#7B7B7B] px-2.5 py-1.5 font-bold"
+          >
             {SUPPORTED_VERSIONS.map((v) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => onVersionChange && onVersionChange(v)}
-                className={`text-xs px-2.5 py-1 rounded font-mc-mono font-bold transition-all cursor-pointer ${
-                  selectedVersion === v
-                    ? 'bg-[#5B8731] text-white border-b-2 border-[#3D5A20] shadow-sm scale-105'
-                    : 'bg-black/5 dark:bg-white/5 text-[#555] dark:text-[#94A3B8] hover:bg-black/10 dark:hover:bg-white/10'
-                }`}
-              >
-                {v}
-              </button>
+              <option key={v} value={v}>{v}</option>
             ))}
-          </div>
+          </select>
+        </div>
+
+        <div>
+          <label className="block font-bold mb-1 text-[#333] dark:text-[#CBD5E1]">
+            {isAr ? '3. الاتجاه من البداية' : '3. Direction'}
+          </label>
+          <select
+            value={direction}
+            onChange={(e) => setDirection(e.target.value as CardinalDirection | 'any')}
+            className="w-full bg-white dark:bg-[#1E212B] border border-[#7B7B7B] px-2.5 py-1.5 font-bold"
+          >
+            <option value="any">{isAr ? 'أي اتجاه' : 'Any Direction'}</option>
+            <option value="north">{isAr ? 'شمال (North)' : 'North'}</option>
+            <option value="south">{isAr ? 'جنوب (South)' : 'South'}</option>
+            <option value="east">{isAr ? 'شرق (East)' : 'East'}</option>
+            <option value="west">{isAr ? 'غرب (West)' : 'West'}</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block font-bold mb-1 text-[#333] dark:text-[#CBD5E1]">
+            {isAr ? `4. أقصى مسافة: ${maxDistance}m` : `4. Max Distance: ${maxDistance}m`}
+          </label>
+          <input
+            type="range"
+            min={500}
+            max={4500}
+            step={250}
+            value={maxDistance}
+            onChange={(e) => setMaxDistance(Number(e.target.value))}
+            className="w-full accent-[#5B8731] mt-1.5 cursor-pointer"
+          />
         </div>
       </div>
 
-      {/* Version Compatibility Notice Banner */}
-      {selectedVersion.startsWith('1.18') && (
-        <div className="mb-6 p-3 rounded bg-[#D49B1E]/15 border-l-4 border-[#D49B1E] text-xs text-[#866043] dark:text-[#FADB44] flex items-center gap-2.5">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-[#D49B1E]" />
-          <span>{t.versionNotice118}</span>
+      {/* Row 2: Structures Checkboxes */}
+      <div className="space-y-2">
+        <div className="text-xs font-mc-heading font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+          {isAr ? '🏛️ الهياكل المطلوبة (اختر واحداً أو أكثر):' : '🏛️ Required Structures (Select one or more):'}
         </div>
-      )}
-      {selectedVersion.startsWith('1.19') && (
-        <div className="mb-6 p-3 rounded bg-[#0EA5E9]/15 border-l-4 border-[#0EA5E9] text-xs text-[#0284C7] dark:text-[#38BDF8] flex items-center gap-2.5">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-[#0EA5E9]" />
-          <span>{t.versionNotice119}</span>
-        </div>
-      )}
-      {selectedVersion.startsWith('1.20') && (
-        <div className="mb-6 p-3 rounded bg-[#EC4899]/15 border-l-4 border-[#EC4899] text-xs text-[#BE185D] dark:text-[#F472B6] flex items-center gap-2.5">
-          <Sparkles className="w-4 h-4 shrink-0 text-[#EC4899]" />
-          <span>{t.versionNotice120}</span>
-        </div>
-      )}
-
-      {/* Step 1: RPG Playstyle Presets */}
-      <div className="mb-8">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
-            <Flame className="w-4 h-4 text-[#C86432]" />
-            <span className="font-mc-heading uppercase tracking-wide">
-              {t.playstylePresetsTitle}
-            </span>
-          </div>
-          <span className="text-xs text-[#555] dark:text-[#94A3B8]">
-            {t.playstylePresetsSubtitle}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {presetsConfig.map((p) => {
-            const Icon = p.icon;
-            const isSelected = activePreset === p.id;
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs font-mc-mono">
+          {STRUCTURE_CATALOG.map((st) => {
+            const available = isStructureAvailable(st.id);
+            const checked = selectedStructures.includes(st.id);
             return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => handleSelectPreset(p.id)}
-                className={`text-start p-3.5 rounded border-2 transition-all duration-200 flex flex-col justify-between cursor-pointer ${
-                  isSelected ? p.activeClass : p.colorClass
+              <label
+                key={st.id}
+                className={`flex items-center gap-2 p-2 border select-none transition-colors ${
+                  !available
+                    ? 'opacity-45 cursor-not-allowed bg-black/10 border-[#666]/30'
+                    : checked
+                      ? 'bg-[#5B8731]/20 border-[#5B8731] text-[#1E1E1E] dark:text-[#F1F5F9] font-bold cursor-pointer'
+                      : 'bg-[#E5E5E5] dark:bg-[#191C24] border-[#7B7B7B]/40 text-[#333] dark:text-[#CBD5E1] hover:border-[#5B8731] cursor-pointer'
                 }`}
               >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <div
-                      className={`p-2 rounded bg-black/20 ${p.iconColor} shadow-inner`}
-                    >
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    {isSelected && (
-                      <span className="text-[10px] font-bold font-mc-mono px-1.5 py-0.5 bg-[#5B8731] text-white rounded">
-                        ✓ {locale === 'ar' ? 'محدد' : 'Active'}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="font-bold text-sm text-[#1E1E1E] dark:text-[#F1F5F9]">
-                    {p.title}
-                  </h3>
-                  <p className="text-[11px] font-medium text-[#5B8731] dark:text-[#89BD44] mb-1.5">
-                    {p.role}
-                  </p>
-                  <p className="text-[11px] text-[#4A4A4A] dark:text-[#94A3B8] leading-tight line-clamp-2">
-                    {p.desc}
-                  </p>
-                </div>
-
-                <div className="mt-3 pt-2 border-t border-black/10 dark:border-white/10">
-                  <span className="text-[10px] font-mc-mono font-bold text-[#1E1E1E] dark:text-[#E2E8F0] opacity-80">
-                    {p.badge}
-                  </span>
-                </div>
-              </button>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={!available}
+                  onChange={() => toggleStructure(st.id)}
+                  className="accent-[#5B8731] w-3.5 h-3.5 shrink-0"
+                />
+                <span className="truncate">
+                  {isAr ? st.ar : st.en}
+                  {!available && st.minVersion ? ` (${st.minVersion}+)` : ''}
+                </span>
+              </label>
             );
           })}
         </div>
       </div>
 
-      {/* Step 2: Custom Fine-Tuning Sliders & Selectors */}
-      <div className="mb-8 p-4 sm:p-5 rounded bg-black/5 dark:bg-black/30 border border-[#9E9E9E] dark:border-[#333]">
-        <div className="flex items-center gap-2 mb-4 text-xs font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
-          <Sliders className="w-4 h-4 text-[#866043]" />
-          <span className="font-mc-heading uppercase">
-            {t.customWishlistTitle}
-          </span>
+      {/* Row 3: Biomes & Landmarks Checkboxes */}
+      <div className="space-y-2">
+        <div className="text-xs font-mc-heading font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+          {isAr ? '🌸 البيومات والمعالم الطبيعية:' : '🌸 Biomes & Natural Landmarks:'}
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-          {/* Scenic Tier */}
-          <div className="space-y-1.5">
-            <label className="text-xs text-[#333] dark:text-[#CBD5E1] font-medium block">
-              {t.minScenicScore}
-            </label>
-            <select
-              value={minScenicScore >= 90 ? 90 : minScenicScore >= 75 ? 75 : 0}
-              onChange={(e) => {
-                setMinScenicScore(Number(e.target.value));
-                handleCustomChange();
-              }}
-              className="w-full bg-[#E5E5E5] dark:bg-[#1E1F24] border border-[#9E9E9E] dark:border-[#444] text-[#1E1E1E] dark:text-[#F1F5F9] text-xs rounded px-3 py-2 font-medium focus:outline-none focus:border-[#EC4899]"
-            >
-              <option value={0}>{locale === 'ar' ? 'أي درجة جمال (0%+)' : 'Any Scenic (0%+)'}</option>
-              <option value={75}>{locale === 'ar' ? 'ممتاز ومميز (75%+)' : 'Great Vista (75%+)'}</option>
-              <option value={90}>{locale === 'ar' ? 'أسطوري وسينمائي (90%+)' : 'Legendary Vista (90%+)'}</option>
-            </select>
-          </div>
-
-          {/* Building Tier */}
-          <div className="space-y-1.5">
-            <label className="text-xs text-[#333] dark:text-[#CBD5E1] font-medium block">
-              {t.minBuildingScore}
-            </label>
-            <select
-              value={minBuildingScore >= 90 ? 90 : minBuildingScore >= 75 ? 75 : 0}
-              onChange={(e) => {
-                setMinBuildingScore(Number(e.target.value));
-                handleCustomChange();
-              }}
-              className="w-full bg-[#E5E5E5] dark:bg-[#1E1F24] border border-[#9E9E9E] dark:border-[#444] text-[#1E1E1E] dark:text-[#F1F5F9] text-xs rounded px-3 py-2 font-medium focus:outline-none focus:border-[#5B8731]"
-            >
-              <option value={0}>{locale === 'ar' ? 'أي درجة بناء (0%+)' : 'Any Building (0%+)'}</option>
-              <option value={75}>{locale === 'ar' ? 'ملائم للبناء (75%+)' : 'Good for Building (75%+)'}</option>
-              <option value={90}>{locale === 'ar' ? 'أرض مثالية فائقة (90%+)' : 'Prime Mega-Base (90%+)'}</option>
-            </select>
-          </div>
-
-          {/* Desired Landmark Type */}
-          <div className="space-y-1.5">
-            <label className="text-xs text-[#333] dark:text-[#CBD5E1] font-medium block">
-              {t.desiredLandmark}
-            </label>
-            <select
-              value={landmarkType}
-              onChange={(e) => {
-                setLandmarkType(e.target.value);
-                handleCustomChange();
-              }}
-              className="w-full bg-[#E5E5E5] dark:bg-[#1E1F24] border border-[#9E9E9E] dark:border-[#444] text-[#1E1E1E] dark:text-[#F1F5F9] text-xs rounded px-3 py-2 font-medium focus:outline-none focus:border-[#5B8731]"
-            >
-              <option value="any">{t.anyOption}</option>
-
-              {/* Version Gated: Cherry Blossom Caldera (1.20+) */}
-              {features.hasCherryGroves ? (
-                <option value="cherry_caldera">
-                  🌸 {locale === 'ar' ? 'فوهة كرز جبلية' : 'Cherry Caldera'}
-                </option>
-              ) : (
-                <option value="cherry_caldera" disabled>
-                  🌸 {locale === 'ar' ? 'فوهة كرز جبلية' : 'Cherry Caldera'}{' '}
-                  {t.requiresVersion120}
-                </option>
-              )}
-
-              <option value="prime_building_basin">
-                🏰 {locale === 'ar' ? 'حوض بناء مستوٍ' : 'Prime Building Basin'}
-              </option>
-              <option value="deep_chasm_lake">
-                🌊 {locale === 'ar' ? 'فوهة وبحيرة الهاوية (بناء شاق)' : 'Abyssal Chasm Lake (Hardcore Build)'}
-              </option>
-              <option value="mountain_crater">
-                🏔️ {locale === 'ar' ? 'فوهة جبلية محاطة بقمم' : 'Mountain Crater'}
-              </option>
-              <option value="epic_clifftop">
-                📷 {locale === 'ar' ? 'جرف بانورامي شاهق' : 'Epic Clifftop'}
-              </option>
-              <option value="isolated_island">
-                🏝️ {locale === 'ar' ? 'جزيرة نجاة معزولة' : 'Survival Island'}
-              </option>
-              {features.hasPaleGarden ? (
-                <option value="pale_garden">
-                  🌫️ {locale === 'ar' ? 'الحديقة الشاحبة (1.21.4+)' : 'Pale Garden (1.21.4+)'}
-                </option>
-              ) : (
-                <option value="pale_garden" disabled>
-                  🌫️ {locale === 'ar' ? 'الحديقة الشاحبة' : 'Pale Garden'}{' '}
-                  {locale === 'ar' ? '(يتطلب 1.21.4+)' : '(Requires 1.21.4+)'}
-                </option>
-              )}
-            </select>
-          </div>
-
-          {/* Desired Cluster Type */}
-          <div className="space-y-1.5">
-            <label className="text-xs text-[#333] dark:text-[#CBD5E1] font-medium block">
-              {t.desiredCluster}
-            </label>
-            <select
-              value={clusterCategory}
-              onChange={(e) => {
-                setClusterCategory(e.target.value);
-                handleCustomChange();
-              }}
-              className="w-full bg-[#E5E5E5] dark:bg-[#1E1F24] border border-[#9E9E9E] dark:border-[#444] text-[#1E1E1E] dark:text-[#F1F5F9] text-xs rounded px-3 py-2 font-medium focus:outline-none focus:border-[#5B8731]"
-            >
-              <option value="any">{t.anyOption}</option>
-              <option value="trading_metropolis">
-                🏘️ {locale === 'ar' ? 'تجمع قرى متقاربة (عاصمة تجارية)' : 'Trading Metropolis'}
-              </option>
-
-              {/* Version Gated: Trial Chambers / Ancient City */}
-              {features.hasTrialChambers ? (
-                <option value="trial_or_abyssal">
-                  ⚔️ {locale === 'ar' ? 'غرف محاكمة أو مدينة قديمة (1.21+)' : 'Trial / Abyssal (1.21+)'}
-                </option>
-              ) : features.hasAncientCity ? (
-                <option value="trial_or_abyssal">
-                  🌌 {locale === 'ar' ? 'مدينة قديمة في الأعماق (1.19+)' : 'Ancient City in Deep (1.19+)'}
-                </option>
-              ) : (
-                <option value="trial_or_abyssal" disabled>
-                  ⚔️ {locale === 'ar' ? 'غرف محاكمة وأعماق' : 'Trial & Abyssal'}{' '}
-                  {t.requiresVersion119}
-                </option>
-              )}
-
-              {/* Abyssal Hub (Ancient City) */}
-              {features.hasAncientCity ? (
-                <option value="abyssal_hub">
-                  🌌 {locale === 'ar' ? 'مركز أعماق سحيق (1.19+)' : 'Abyssal Hub (1.19+)'}
-                </option>
-              ) : (
-                <option value="abyssal_hub" disabled>
-                  🌌 {locale === 'ar' ? 'مركز أعماق سحيق' : 'Abyssal Hub'}{' '}
-                  {t.requiresVersion119}
-                </option>
-              )}
-
-              <option value="spawn_outpost">
-                🚀 {locale === 'ar' ? 'بؤرة Spawn استراتيجية' : 'Spawn Outpost'}
-              </option>
-              <option value="strategic_mega_hub">
-                💎 {locale === 'ar' ? 'مركز استراتيجي فائق' : 'Strategic Mega-Hub'}
-              </option>
-            </select>
-          </div>
-        </div>
-
-        {/* Max Proximity from Spawn */}
-        <div className="mt-4 pt-4 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs font-medium text-[#333] dark:text-[#CBD5E1]">
-            {t.maxSpawnDistance}:
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {[
-              { val: 500, label: t.distImmediate },
-              { val: 1000, label: t.distClose },
-              { val: 2000, label: t.distMedium },
-              { val: 5000, label: t.distFar },
-            ].map((dist) => (
-              <button
-                key={dist.val}
-                type="button"
-                onClick={() => {
-                  setMaxDistance(dist.val);
-                  handleCustomChange();
-                }}
-                className={`text-xs px-3 py-1 rounded font-mc-mono font-bold transition-all cursor-pointer ${
-                  maxDistance === dist.val
-                    ? 'bg-[#866043] text-white border-b-2 border-[#4E3523] shadow-sm'
-                    : 'bg-black/5 dark:bg-white/5 text-[#555] dark:text-[#94A3B8] hover:bg-black/10 dark:hover:bg-white/10'
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 text-xs font-mc-mono">
+          {BIOME_CATALOG.map((bm) => {
+            const available = isBiomeAvailable(bm.id);
+            const checked = selectedBiomes.includes(bm.id);
+            return (
+              <label
+                key={bm.id}
+                className={`flex items-center gap-2 p-2 border select-none transition-colors ${
+                  !available
+                    ? 'opacity-45 cursor-not-allowed bg-black/10 border-[#666]/30'
+                    : checked
+                      ? 'bg-[#BE185D]/20 border-[#EC4899] text-[#1E1E1E] dark:text-[#F1F5F9] font-bold cursor-pointer'
+                      : 'bg-[#E5E5E5] dark:bg-[#191C24] border-[#7B7B7B]/40 text-[#333] dark:text-[#CBD5E1] hover:border-[#EC4899] cursor-pointer'
                 }`}
               >
-                {dist.label}
-              </button>
-            ))}
-          </div>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={!available}
+                  onChange={() => toggleBiome(bm.id)}
+                  className="accent-[#EC4899] w-3.5 h-3.5 shrink-0"
+                />
+                <span className="truncate">
+                  {isAr ? bm.ar : bm.en}
+                  {!available && bm.minVersion ? ` (${bm.minVersion}+)` : ''}
+                </span>
+              </label>
+            );
+          })}
         </div>
       </div>
 
-      {/* Action Button: Find Seed */}
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        <button
-          type="button"
-          onClick={handleSearch}
-          disabled={isSearching}
-          className="w-full sm:w-auto px-8 py-3.5 mc-btn-green font-mc-heading text-sm uppercase tracking-wider flex items-center justify-center gap-3 transition-all disabled:opacity-50 cursor-pointer shadow-lg"
-        >
-          {isSearching ? (
-            <>
-              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-              <span>{t.searchingSeedsTitle}</span>
-            </>
-          ) : (
-            <>
-              <Search className="w-5 h-5 text-white animate-bounce" />
-              <span>{t.findDreamSeedBtn}</span>
-            </>
-          )}
-        </button>
+      {/* Row 4: Extra Preferences Checkboxes */}
+      <div className="flex flex-wrap gap-3 text-xs font-mc-mono pt-1">
+        <label className="flex items-center gap-2 px-2.5 py-1.5 bg-[#E5E5E5] dark:bg-[#191C24] border border-[#7B7B7B]/40 cursor-pointer">
+          <input type="checkbox" checked={spawnNear} onChange={(e) => setSpawnNear(e.target.checked)} className="accent-[#5B8731]" />
+          <span>{isAr ? 'قريب من نقطة البداية (Spawn)' : 'Close to Spawn'}</span>
+        </label>
 
-        {isSearching && (
-          <div className="flex items-center gap-2 text-xs text-[#5B8731] dark:text-[#89BD44] font-medium animate-pulse">
-            <Sparkles className="w-4 h-4 shrink-0" />
-            <span>{t.searchingSeedsDesc}</span>
-          </div>
-        )}
+        <label className="flex items-center gap-2 px-2.5 py-1.5 bg-[#E5E5E5] dark:bg-[#191C24] border border-[#7B7B7B]/40 cursor-pointer">
+          <input type="checkbox" checked={closeTogether} onChange={(e) => setCloseTogether(e.target.checked)} className="accent-[#5B8731]" />
+          <span>{isAr ? 'مواقع متقاربة مع بعض' : 'All locations close together'}</span>
+        </label>
+
+        <label className="flex items-center gap-2 px-2.5 py-1.5 bg-[#E5E5E5] dark:bg-[#191C24] border border-[#7B7B7B]/40 cursor-pointer">
+          <input type="checkbox" checked={mandatoryDistance} onChange={(e) => setMandatoryDistance(e.target.checked)} className="accent-[#D97706]" />
+          <span>{isAr ? 'المسافة شرط إلزامي صارم' : 'Strict distance filter'}</span>
+        </label>
+
+        <label className="flex items-center gap-2 px-2.5 py-1.5 bg-[#E5E5E5] dark:bg-[#191C24] border border-[#7B7B7B]/40 cursor-pointer">
+          <input type="checkbox" checked={wantsAnomaly} onChange={(e) => setWantsAnomaly(e.target.checked)} className="accent-[#9333EA]" />
+          <span>{isAr ? '🌀 بحث عن بذور قلتشات وخوارق' : '🌀 Glitch / Worldgen Anomaly'}</span>
+        </label>
       </div>
 
-      {/* Error Message */}
-      {searchError && (
-        <div className="mt-6 p-4 rounded bg-[#E57373]/15 border-2 border-[#E57373] text-[#D32F2F] dark:text-[#EF5350] text-sm">
-          {searchError}
+      {/* Technical Warnings */}
+      {criteria.warnings.length > 0 && (
+        <div className="p-3 bg-[#FEF3C7] dark:bg-[#451A03]/60 border border-[#D97706]/50 space-y-1 text-xs font-mc-mono">
+          {criteria.warnings.map((w, idx) => (
+            <div key={idx} className="flex items-start gap-2 text-[#92400E] dark:text-[#FDE68A]">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+              <span>{isAr ? w.ar : w.en}</span>
+            </div>
+          ))}
         </div>
       )}
 
-      {/* Matched Result Presentation Card */}
-      {matchResult && (
-        <div className="mt-8 p-6 rounded-lg bg-gradient-to-br from-[#1E293B] to-[#0F172A] border-2 border-[#5B8731] shadow-[0_0_25px_rgba(91,135,49,0.25)] text-white relative overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
-          {/* Top Decorative Bar */}
-          <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#5B8731] via-[#FADB44] to-[#2CBAA8]"></div>
+      {/* Search Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#7B7B7B]/30">
+        <div className="text-xs font-mc-mono text-[#555] dark:text-[#94A3B8]">
+          {hasSelection ? (
+            <span>
+              {isAr
+                ? `المحدد: ${selectedStructures.length} هياكل · ${selectedBiomes.length} بيوم · ${edition.toUpperCase()} ${version} (≤ ${maxDistance}m)`
+                : `Selected: ${selectedStructures.length} structures · ${selectedBiomes.length} biomes · ${edition.toUpperCase()} ${version} (≤ ${maxDistance}m)`}
+            </span>
+          ) : (
+            <span className="text-[#D97706] font-bold">
+              {isAr ? '⚠️ اختر هيكلاً أو بيوماً واحداً على الأقل لبدء البحث' : '⚠️ Select at least one structure, biome, or glitch'}
+            </span>
+          )}
+        </div>
 
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            {/* Left: Seed & Highlight details */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold font-mc-mono bg-[#5B8731] text-white flex items-center gap-1.5">
-                  <Sparkles className="w-3 h-3 text-[#FADB44]" />
-                  {t.matchFoundTitle}
-                </span>
-                <span className="text-xs text-[#94A3B8] font-mc-mono">
-                  {t.evaluationStats
-                    .replace('{count}', String(matchResult.seedsEvaluatedCount))
-                    .replace('{ms}', String(matchResult.searchTimeMs))}
-                </span>
-                <span className="text-[11px] font-mc-mono px-2 py-0.5 rounded bg-white/10 text-[#FADB44] border border-white/20">
-                  MC {matchResult.version}
-                </span>
+        <button
+          type="button"
+          onClick={handleStartSearch}
+          disabled={!hasSelection || isSearching}
+          className="mc-btn-green px-6 py-2.5 font-mc-heading text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+          <span>{isSearching ? (isAr ? 'جاري الفحص والتحقق...' : 'Verifying...') : (isAr ? 'بحث واستخراج البذور الموثقة' : 'Search Verified Seeds')}</span>
+        </button>
+      </div>
+
+      {/* Live Progress */}
+      {isSearching && (
+        <div className="animate-mc-pop p-4 bg-[#E0E0E0] dark:bg-[#14171F] border border-[#5B8731] space-y-2 font-mc-mono text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-[#5B8731] dark:text-[#84CC16]">
+              {isAr
+                ? `جاري التحقق عبر Cubiomes (${progressInfo.checked}/${progressInfo.total || '...'})`
+                : `Verifying via Cubiomes (${progressInfo.checked}/${progressInfo.total || '...'})`}
+            </span>
+            <button
+              type="button"
+              onClick={handleCancelSearch}
+              className="mc-button px-2.5 py-0.5 text-[11px] text-[#B91C1C] font-bold cursor-pointer"
+            >
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </button>
+          </div>
+          <div className="w-full h-2 bg-black/20 overflow-hidden">
+            <div
+              className="h-full bg-[#5B8731] transition-all duration-200"
+              style={{
+                width: `${progressInfo.total > 0 ? Math.min(100, Math.round((progressInfo.checked / progressInfo.total) * 100)) : 15}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Results */}
+      {!isSearching && results !== null && (
+        <div className="space-y-4">
+          <div className="text-xs font-mc-mono font-bold text-[#1E1E1E] dark:text-[#F1F5F9] pb-2 border-b border-[#7B7B7B]/30">
+            {isAr
+              ? `تم فحص ${searchMeta?.scanned ?? 0} بذور مرشحة والتحقق منها في ${searchMeta?.elapsedMs ?? 0}ms:`
+              : `Verified ${searchMeta?.scanned ?? 0} candidate seeds in ${searchMeta?.elapsedMs ?? 0}ms:`}
+          </div>
+
+          {searchError && (
+            <div className="p-3 bg-[#7A1E11] text-white font-mc-mono text-xs">
+              ⚠️ {searchError}
+            </div>
+          )}
+
+          {results.length === 0 ? (
+            <div className="p-6 text-center bg-[#D8D8D8] dark:bg-[#14171F] border border-dashed border-[#7B7B7B] space-y-2 font-mc-mono text-xs">
+              <ShieldAlert className="w-7 h-7 text-[#D97706] mx-auto" />
+              <div className="font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+                {isAr
+                  ? 'لم نعثر على بذرة تطابق هذه المربعات مجتمعة في الفحص الحالي.'
+                  : 'No seed matched all checked requirements in this scan.'}
               </div>
-
-              {/* Seed Display with One-Click Copy */}
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs text-[#94A3B8] font-bold">
-                  {t.seedLabel}:
-                </span>
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-black/40 border border-white/20">
-                  <span className="font-mc-mono text-xl sm:text-2xl text-[#FADB44] font-bold tracking-wider select-all">
-                    {matchResult.seed}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopySeed(matchResult.seed)}
-                    className="p-1 rounded hover:bg-white/10 text-white/80 hover:text-white transition-colors cursor-pointer"
-                    title={t.copySeed}
-                  >
-                    {copiedSeed ? (
-                      <Check className="w-4 h-4 text-[#89BD44]" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-                {copiedSeed && (
-                  <span className="text-xs text-[#89BD44] font-bold animate-in fade-in">
-                    {t.copiedSeed}
-                  </span>
-                )}
-              </div>
-
-              {/* Highlight Feature Card */}
-              <div className="p-3.5 rounded bg-white/5 border border-white/10 max-w-2xl space-y-2">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#F1F5F9]">
-                    <MapPin className="w-4 h-4 text-[#E57373] shrink-0" />
-                    <span>{matchResult.highlight.name}</span>
-                  </div>
-                  {matchResult.highlight.scenicScore !== undefined && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mc-mono px-2 py-0.5 rounded bg-[#EC4899]/20 text-[#F472B6] border border-[#EC4899]/40">
-                        {t.scenicScoreLabel}: {matchResult.highlight.scenicScore}%
+              <p className="text-[#666] dark:text-[#94A3B8]">
+                {isAr
+                  ? 'جرّب توسيع المسافة أو تقليل الشروط ثم اضغط بحث من جديد.'
+                  : 'Try increasing max distance or unchecking a strict filter.'}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {results.map((res, idx) => (
+                <div
+                  key={res.seed}
+                  className="animate-mc-pop bg-[#DCDCDC] dark:bg-[#161922] border-2 border-[#7B7B7B] dark:border-[#333842] p-4 space-y-3 shadow-[2px_2px_0_rgba(0,0,0,0.3)]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#7B7B7B]/25">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mc-mono text-xs font-bold text-[#777] dark:text-[#94A3B8]">#{idx + 1}</span>
+                      <span className={`px-2 py-0.5 text-[11px] font-mc-mono font-bold border ${tierBadgeStyle(res.matchTier)}`}>
+                        {res.matchTier} · {res.matchPercent}%
                       </span>
-                      <span className="text-[11px] font-mc-mono px-2 py-0.5 rounded bg-[#5B8731]/20 text-[#89BD44] border border-[#5B8731]/40">
-                        {t.buildingScoreLabel}:{' '}
-                        {matchResult.highlight.buildingScore}%
+                      <span className="px-2 py-0.5 text-[11px] font-mc-mono bg-black/15 dark:bg-white/10 font-bold">
+                        {res.edition === 'bedrock' ? 'Bedrock (Parity)' : 'Java'} {res.version}
                       </span>
                     </div>
-                  )}
-                  {matchResult.highlightType === 'anomaly' && (
-                    <span className="text-[11px] font-mc-mono px-2.5 py-0.5 rounded bg-[#9333EA]/20 text-[#C084FC] border border-[#9333EA]/40 font-bold flex items-center gap-1">
-                      <Zap className="w-3 h-3 text-[#FDE047]" />
-                      <span>{locale === 'ar' ? 'ظاهرة خارقة / قلتش' : 'Worldgen Glitch'}</span>
+
+                    <div className="flex items-center gap-2">
+                      <code className="px-2.5 py-1 bg-[#1E1E1E] text-[#FADB44] font-mc-mono text-xs font-bold" dir="ltr">
+                        {res.seed}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => copyValue(`seed-${res.seed}`, res.seed)}
+                        className={`mc-button px-2 py-1 text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                          copiedKey === `seed-${res.seed}` ? 'animate-copy-flash text-[#17B85E]' : ''
+                        }`}
+                      >
+                        {copiedKey === `seed-${res.seed}` ? <Check className="w-3.5 h-3.5 text-[#17B85E]" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedKey === `seed-${res.seed}` ? (isAr ? 'نُسخ' : 'Copied') : (isAr ? 'نسخ' : 'Copy')}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[#222] dark:text-[#E2E8F0]">
+                      {isAr ? res.explanationAr : res.explanationEn}
                     </span>
+                    <span className="font-mc-mono text-[11px] font-bold text-[#5B8731]" dir="ltr">
+                      Spawn: X: {res.spawn.x} | Z: {res.spawn.z}
+                    </span>
+                  </div>
+
+                  {res.locations.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 font-mc-mono text-[11px]">
+                      {res.locations.map((loc, lIdx) => {
+                        const tp = loc.y ? `/tp ${loc.x} ${loc.y} ${loc.z}` : `/tp ${loc.x} ~ ${loc.z}`;
+                        const k = `tp-${res.seed}-${lIdx}`;
+                        return (
+                          <div
+                            key={k}
+                            className="p-2 bg-[#EAEAEA] dark:bg-[#11131A] border border-[#7B7B7B]/30 flex flex-col justify-between gap-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+                                {loc.kind === 'biome' ? '🌸 ' : '🏛️ '}
+                                {isAr ? loc.labelAr : loc.name}
+                              </span>
+                              <span className={loc.satisfied ? 'text-[#17B85E] font-bold' : 'text-[#D97706] font-bold'}>
+                                {loc.distanceToSpawn}m
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 text-[10px] text-[#666] dark:text-[#94A3B8]">
+                              <span dir="ltr">X:{loc.x} {loc.y ? `Y:${loc.y} ` : ''}Z:{loc.z}</span>
+                              <span>{formatDirectionLabel(loc.direction)}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => copyValue(k, tp)}
+                              className={`mc-button px-2 py-0.5 text-[10px] font-bold flex items-center justify-between cursor-pointer ${
+                                copiedKey === k ? 'animate-copy-flash text-[#17B85E]' : ''
+                              }`}
+                            >
+                              <span dir="ltr">{tp}</span>
+                              {copiedKey === k ? <Check className="w-3 h-3 text-[#17B85E]" /> : <Copy className="w-3 h-3 opacity-70" />}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
+
+                  <div className="flex flex-wrap gap-2 text-[10px] font-mc-mono pt-1">
+                    {res.checks.map((chk, cIdx) => (
+                      <span
+                        key={cIdx}
+                        className={`px-2 py-0.5 border inline-flex items-center gap-1 ${
+                          chk.passed && chk.verified
+                            ? 'bg-[#5B8731]/15 border-[#5B8731]/40 text-[#3E651E] dark:text-[#84CC16]'
+                            : chk.partial
+                              ? 'bg-[#D97706]/15 border-[#D97706]/40 text-[#92400E] dark:text-[#FBBF24]'
+                              : 'bg-[#7A1E11]/15 border-[#7A1E11]/40 text-[#991B1B] dark:text-[#F87171]'
+                        }`}
+                      >
+                        {chk.passed && chk.verified ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+                        <span>{isAr ? chk.labelAr : chk.labelEn}: {isAr ? chk.detailAr : chk.detailEn}</span>
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="pt-1 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => onSelectSeed(res.seed, res.version)}
+                      className="mc-btn-green px-3.5 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'فتح الخريطة التفاعلية والتحليل الكامل' : 'Open Interactive Map & Full Analysis'}</span>
+                      <ArrowIcon className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-
-                <p className="text-xs text-[#CBD5E1] leading-relaxed">
-                  {locale === 'en' && matchResult.highlight.descriptionEn
-                    ? matchResult.highlight.descriptionEn
-                    : matchResult.highlight.description}
-                </p>
-
-                <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-white/10 text-xs">
-                  <span className="text-[#94A3B8] font-mc-mono">
-                    {t.fromSpawnLabel}:{' '}
-                    <strong className="text-white">
-                      {Math.round(matchResult.highlight.distance)} {t.blocksUnit}
-                    </strong>
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => handleCopyTp(matchResult.highlight.tpCommand)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-black/40 hover:bg-black/60 border border-white/20 text-[#FADB44] font-mc-mono text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    {copiedTp ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-[#89BD44]" />
-                        <span>{t.copiedTpCommand}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>{matchResult.highlight.tpCommand}</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
+              ))}
             </div>
-
-            {/* Right: Actions */}
-            <div className="flex flex-col gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectSeed(matchResult.seed, matchResult.version)
-                }
-                className="px-6 py-4 rounded mc-btn-green font-mc-heading text-sm text-center uppercase tracking-wider flex items-center justify-center gap-2 shadow-xl hover:scale-105 active:scale-95 transition-all cursor-pointer"
-              >
-                <span>{t.openFullAnalysisBtn}</span>
-                {dir === 'rtl' ? (
-                  <ArrowLeft className="w-4 h-4 shrink-0" />
-                ) : (
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSearch}
-                className="px-4 py-2.5 rounded bg-white/10 hover:bg-white/20 border border-white/20 text-xs text-center font-medium text-[#CBD5E1] hover:text-white transition-colors cursor-pointer"
-              >
-                {t.findAnotherSeedBtn}
-              </button>
-            </div>
-          </div>
+          )}
         </div>
       )}
     </div>
