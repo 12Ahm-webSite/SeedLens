@@ -203,7 +203,7 @@ export default function LandmarkCard({
   return (
     <div
       onClick={() => onSelect && onSelect(landmark.id)}
-      className={`relative mc-gui-panel p-4 transition-all duration-150 cursor-pointer ${
+      className={`animate-mc-pop relative mc-gui-panel p-4 transition-all duration-150 cursor-pointer ${
         isSelected
           ? 'ring-2 ring-[#5B8731] shadow-[2px_2px_0_#2A4413] bg-[#EAEAEA] dark:bg-[#252830]'
           : 'hover:bg-[#E2E2E2] dark:hover:bg-[#22252C]'
@@ -347,7 +347,11 @@ export default function LandmarkCard({
         <button
           onClick={handleCopyTp}
           title={isAr ? 'نسخ أمر الانتقال (الارتفاع Y تقريبي، يُنصح بوضع المشاهد لتفادي السقوط)' : 'Copy teleport command (Y is estimated; spectator mode recommended to avoid fall hazard)'}
-          className="mc-button px-2.5 py-1 text-[11px] font-bold text-[#222222] dark:text-[#E2E8F0] flex items-center gap-1.5 cursor-pointer hover:bg-[#E0E0E0] dark:hover:bg-[#313745]"
+          className={`mc-button px-2.5 py-1 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer hover:bg-[#E0E0E0] dark:hover:bg-[#313745] ${
+            copiedTp
+              ? 'animate-copy-flash text-[#17B85E]'
+              : 'text-[#222222] dark:text-[#E2E8F0]'
+          }`}
         >
           {copiedTp ? (
             <>

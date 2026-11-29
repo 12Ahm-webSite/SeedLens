@@ -67,7 +67,7 @@ export default function ClusterCard({
     <div
       id={`cluster-card-${cluster.id}`}
       onClick={() => onSelect && onSelect(cluster)}
-      className={`relative p-4 flex flex-col justify-between group cursor-pointer transition-all ${
+      className={`animate-mc-pop relative p-4 flex flex-col justify-between group cursor-pointer transition-all ${
         isSelected
           ? 'bg-[#C6C6C6] dark:bg-[#282C37] border-2 border-[#5B8731] shadow-[inset_2px_2px_0_#FFFFFF,inset_-2px_-2px_0_#2A4413,2px_2px_0_rgba(0,0,0,0.3)] dark:shadow-[inset_2px_2px_0_#3A404F,inset_-2px_-2px_0_#14161C,2px_2px_0_rgba(0,0,0,0.6)]'
           : 'mc-gui-panel hover:bg-[#D0D0D0] dark:hover:bg-[#262A34]'
@@ -179,7 +179,11 @@ export default function ClusterCard({
         <button
           type="button"
           onClick={copyTpCommand}
-          className="mc-button px-2.5 py-1 text-xs text-[#222222] dark:text-[#E2E8F0] font-bold flex items-center gap-1 hover:text-[#5B8731] cursor-pointer"
+          className={`mc-button px-2.5 py-1 text-xs font-bold flex items-center gap-1 hover:text-[#5B8731] cursor-pointer ${
+            copiedTp
+              ? 'animate-copy-flash text-[#17B85E] border-[#17B85E]'
+              : 'text-[#222222] dark:text-[#E2E8F0]'
+          }`}
           title={locale === 'ar' ? 'نسخ أمر الانتقال /tp' : 'Copy Teleport Command'}
         >
           {copiedTp ? (

@@ -1,8 +1,18 @@
 import fs from 'fs';
 import path from 'path';
-import { isRedisConfigured, redisGet, redisSet } from '@/lib/redis';
+import { isRedisConfigured, redisGet, redisSet } from './redis';
 
 const REDIS_ANALYTICS_KEY = 'seedlens:analytics';
+const MAX_VISITOR_HASHES = 10000;
+
+function trimVisitorHashes(hashes: Record<string, string>): void {
+  const keys = Object.keys(hashes);
+  if (keys.length <= MAX_VISITOR_HASHES) return;
+  const excess = keys.length - MAX_VISITOR_HASHES;
+  for (let i = 0; i < excess; i++) {
+    delete hashes[keys[i]];
+  }
+}
 
 export interface AnalyticsEvent {
   id: string;
@@ -135,6 +145,7 @@ export async function saveAnalytics(data: AnalyticsData): Promise<void> {
   data.last_updated = new Date().toISOString();
   memoryCache = data;
 
+  // shortcut: whole-JSON read-modify-write in Redis without atomic HINCRBY/PFADD, upgrade when concurrent writes exceed ~50/sec
   if (isRedisConfigured()) {
     const saved = await redisSet(REDIS_ANALYTICS_KEY, JSON.stringify(data));
     if (saved) return;
@@ -211,6 +222,7 @@ export async function recordVisit(
     if (!data.visitor_hashes) data.visitor_hashes = {};
     if (!data.visitor_hashes[visitorHash]) {
       data.visitor_hashes[visitorHash] = new Date().toISOString();
+      trimVisitorHashes(data.visitor_hashes);
       data.unique_visitors = (data.unique_visitors || 0) + 1;
     }
   } else {

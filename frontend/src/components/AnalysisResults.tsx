@@ -384,7 +384,9 @@ export default function AnalysisResults({
           <div className="flex items-center gap-2 text-xs">
             <button
               onClick={copySeedToClipboard}
-              className="flex items-center gap-1 px-2.5 py-1 mc-button hover:bg-[#E0E0E0] dark:hover:bg-[#313745] text-[#222222] dark:text-[#E2E8F0] font-bold cursor-pointer"
+              className={`flex items-center gap-1 px-2.5 py-1 mc-button hover:bg-[#E0E0E0] dark:hover:bg-[#313745] font-bold cursor-pointer ${
+                copiedSeed ? 'animate-copy-flash text-[#17B85E]' : 'text-[#222222] dark:text-[#E2E8F0]'
+              }`}
             >
               {copiedSeed ? (
                 <>
@@ -401,7 +403,9 @@ export default function AnalysisResults({
 
             <button
               onClick={handleShare}
-              className="flex items-center gap-1 px-2.5 py-1 mc-button hover:bg-[#E0E0E0] dark:hover:bg-[#313745] text-[#222222] dark:text-[#E2E8F0] font-bold cursor-pointer"
+              className={`flex items-center gap-1 px-2.5 py-1 mc-button hover:bg-[#E0E0E0] dark:hover:bg-[#313745] font-bold cursor-pointer ${
+                copiedShare ? 'animate-copy-flash text-[#17B85E]' : 'text-[#222222] dark:text-[#E2E8F0]'
+              }`}
             >
               {copiedShare ? (
                 <>
@@ -572,7 +576,11 @@ export default function AnalysisResults({
                     type="button"
                     onClick={() => copyHighlightTp(stTp)}
                     title={locale === 'ar' ? `انقر لنسخ ${stTp}` : `Click to copy ${stTp}`}
-                    className="px-2 py-0.5 bg-black/10 dark:bg-black/35 hover:bg-[#5B8731]/20 border border-[#7B7B7B]/30 text-[#1E1E1E] dark:text-[#E2E8F0] flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className={`px-2 py-0.5 border border-[#7B7B7B]/30 flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      copiedHighlightTp === stTp
+                        ? 'animate-copy-flash bg-[#17B85E]/20 text-[#17B85E]'
+                        : 'bg-black/10 dark:bg-black/35 hover:bg-[#5B8731]/20 text-[#1E1E1E] dark:text-[#E2E8F0]'
+                    }`}
                   >
                     <span className="font-bold text-[#5B8731] dark:text-[#89BD44]">
                       {locale === 'ar' ? st.labelAr : st.type}

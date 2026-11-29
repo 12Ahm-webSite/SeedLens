@@ -63,10 +63,10 @@ export default function Hero({
           <button
             type="button"
             onClick={() => setActiveMode('analyzer')}
-            className={`px-4 py-2.5 text-xs font-mc-heading uppercase tracking-wider rounded border-2 transition-all cursor-pointer flex items-center gap-2 ${
+            className={`px-4 py-2.5 text-xs font-mc-heading uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] ${
               activeMode === 'analyzer'
-                ? 'bg-[#866043] text-white border-b-4 border-[#4E3523] shadow-md'
-                : 'bg-black/10 dark:bg-white/10 text-[#444] dark:text-[#94A3B8] border-transparent hover:bg-black/15 dark:hover:bg-white/15'
+                ? 'bg-[#866043] text-white border-t-2 border-l-2 border-[#A87954] border-r-2 border-b-2 border-[#4E3523] shadow-[2px_2px_0_#000]'
+                : 'mc-button text-[#444] dark:text-[#CBD5E1]'
             }`}
           >
             <Search className="w-3.5 h-3.5 text-[#FADB44]" />
@@ -76,10 +76,10 @@ export default function Hero({
           <button
             type="button"
             onClick={() => setActiveMode('wishlist')}
-            className={`px-4 py-2.5 text-xs font-mc-heading uppercase tracking-wider rounded border-2 transition-all cursor-pointer flex items-center gap-2 ${
+            className={`px-4 py-2.5 text-xs font-mc-heading uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] ${
               activeMode === 'wishlist'
-                ? 'bg-[#5B8731] text-white border-b-4 border-[#3D5A20] shadow-md'
-                : 'bg-black/10 dark:bg-white/10 text-[#444] dark:text-[#94A3B8] border-transparent hover:bg-black/15 dark:hover:bg-white/15'
+                ? 'mc-btn-green shadow-[2px_2px_0_#000]'
+                : 'mc-button text-[#444] dark:text-[#CBD5E1]'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 text-[#FADB44] animate-pulse" />
@@ -89,10 +89,10 @@ export default function Hero({
           <button
             type="button"
             onClick={() => setActiveMode('compare')}
-            className={`px-4 py-2.5 text-xs font-mc-heading uppercase tracking-wider rounded border-2 transition-all cursor-pointer flex items-center gap-2 ${
+            className={`px-4 py-2.5 text-xs font-mc-heading uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] ${
               activeMode === 'compare'
-                ? 'bg-[#2563EB] text-white border-b-4 border-[#1E40AF] shadow-md'
-                : 'bg-black/10 dark:bg-white/10 text-[#444] dark:text-[#94A3B8] border-transparent hover:bg-black/15 dark:hover:bg-white/15'
+                ? 'bg-[#2563EB] text-white border-t-2 border-l-2 border-[#60A5FA] border-r-2 border-b-2 border-[#1E3A8A] shadow-[2px_2px_0_#000]'
+                : 'mc-button text-[#444] dark:text-[#CBD5E1]'
             }`}
           >
             <Compass className="w-3.5 h-3.5 text-[#FADB44]" />
@@ -103,7 +103,7 @@ export default function Hero({
           <button
             type="button"
             onClick={() => setShowVaultModal(true)}
-            className="sm:ms-auto px-3.5 py-2 text-xs font-mc-heading uppercase tracking-wider rounded border-2 border-[#D97706] bg-[#D97706]/15 text-[#D97706] dark:text-[#FBBF24] hover:bg-[#D97706] hover:text-white transition-all cursor-pointer flex items-center gap-2"
+            className="sm:ms-auto px-3.5 py-2 text-xs font-mc-heading uppercase tracking-wider border-t-2 border-l-2 border-[#FBBF24] border-r-2 border-b-2 border-[#92400E] bg-[#D97706]/20 text-[#92400E] dark:text-[#FBBF24] hover:bg-[#D97706] hover:text-white shadow-[1px_1px_0_#000] transition-all cursor-pointer active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-2"
           >
             <Bookmark className="w-3.5 h-3.5" />
             <span>{t.tabCommunityVault}</span>

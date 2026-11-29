@@ -21,10 +21,12 @@ export default function LocalizedHome() {
   const [selectedEdition, setSelectedEdition] = useState<'java' | 'bedrock'>('java');
   const [results, setResults] = useState<AnalyzeSuccessResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const hasTrackedVisitRef = React.useRef(false);
 
-  // Record authentic visitor session when running with a backend server
+  // Record authentic visitor session once per page load when running with a backend server
   React.useEffect(() => {
-    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1') return;
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT === '1' || hasTrackedVisitRef.current) return;
+    hasTrackedVisitRef.current = true;
     try {
       let vid = localStorage.getItem('seedlens_vid');
       if (!vid) {
@@ -45,7 +47,8 @@ export default function LocalizedHome() {
     } catch {
       // Non-blocking
     }
-  }, [selectedEdition]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleAnalyze = async (seedInput: string, version: string) => {
     setCurrentSeed(seedInput);

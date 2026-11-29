@@ -322,7 +322,7 @@ export default function PostcardModal({
                   <div className="text-[11px] text-[#CBD5E1]">
                     <span>{topCluster.cluster.count} Structures Cluster</span>
                   </div>
-                  <div className="text-[10px] text-[#FADB44] font-mc-mono pt-1">
+                  <div className="text-[10px] text-[#FADB44] font-mc-mono pt-1" dir="ltr">
                     /tp {Math.round(topCluster.center.x)} ~ {Math.round(topCluster.center.z)}
                   </div>
                 </div>

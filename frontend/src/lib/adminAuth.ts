@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { isRedisConfigured, redisGet, redisSet } from '@/lib/redis';
+import { isRedisConfigured, redisGet, redisSet } from './redis';
 
 const REDIS_PIN_KEY = 'seedlens:admin_pin';
 
