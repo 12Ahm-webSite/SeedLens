@@ -15,6 +15,10 @@ import {
   ArrowLeft,
   ShieldAlert,
   Loader2,
+  ChevronDown,
+  ChevronUp,
+  Lightbulb,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { SUPPORTED_VERSIONS, getVersionFeatures, validateVersion } from '@/lib/validation';
@@ -43,8 +47,6 @@ interface QuickCombo {
   structures: SupportedStructureId[];
   biomes: SupportedBiomeId[];
   maxDistance: number;
-  spawnNear: boolean;
-  closeTogether: boolean;
   wantsAnomaly?: boolean;
 }
 
@@ -56,18 +58,14 @@ const QUICK_COMBOS: QuickCombo[] = [
     structures: ['Village'],
     biomes: ['cherry_grove'],
     maxDistance: 2000,
-    spawnNear: true,
-    closeTogether: true,
   },
   {
     id: 'mansion_close',
-    ar: '🏰 قصر الغابة + قرية (<1000m)',
-    en: '🏰 Mansion + Village (<1000m)',
+    ar: '🏰 قصر الغابة + قرية',
+    en: '🏰 Mansion + Village',
     structures: ['Woodland Mansion', 'Village'],
     biomes: [],
     maxDistance: 1000,
-    spawnNear: true,
-    closeTogether: true,
   },
   {
     id: 'trial_ancient',
@@ -76,8 +74,6 @@ const QUICK_COMBOS: QuickCombo[] = [
     structures: ['Trial Chambers', 'Ancient City'],
     biomes: [],
     maxDistance: 2000,
-    spawnNear: true,
-    closeTogether: true,
   },
   {
     id: 'island_village',
@@ -85,9 +81,7 @@ const QUICK_COMBOS: QuickCombo[] = [
     en: '🏝️ Survival Island + Village',
     structures: ['Village'],
     biomes: ['isolated_island'],
-    maxDistance: 2500,
-    spawnNear: true,
-    closeTogether: false,
+    maxDistance: 2000,
   },
   {
     id: 'glitch',
@@ -95,126 +89,138 @@ const QUICK_COMBOS: QuickCombo[] = [
     en: '🌀 Rare Glitch Seed',
     structures: [],
     biomes: [],
-    maxDistance: 2500,
-    spawnNear: false,
-    closeTogether: false,
+    maxDistance: 2000,
     wantsAnomaly: true,
   },
 ];
 
-export default function WishlistFinder({
-  selectedVersion,
-  onVersionChange,
-  onSelectSeed,
-}: WishlistFinderProps) {
-  const { locale, dir } = useLanguage();
+const RANGE_PRESETS = [500, 1000, 2000, 4000] as const;
+
+const BIOME_ICONS: Record<SupportedBiomeId, string> = {
+  cherry_grove: '🌸',
+  pale_garden: '🌫️',
+  isolated_island: '🏝️',
+  mountain_crater: '🏔️',
+  epic_clifftop: '⛰️',
+  prime_building_basin: '🌾',
+  deep_chasm_lake: '🕳️',
+};
+
+const STRUCTURE_ICONS: Record<SupportedStructureId, string> = {
+  Village: '🏘️',
+  'Woodland Mansion': '🏰',
+  'Ancient City': '🏛️',
+  'Trial Chambers': '⚔️',
+  'Desert Pyramid': '🏜️',
+  'Jungle Temple': '🌿',
+  'Pillager Outpost': '🚩',
+  'Ocean Monument': '🔱',
+  Shipwreck: '⛵',
+  'Trail Ruins': '🏺',
+};
+
+export default function WishlistFinder({ selectedVersion, onVersionChange, onSelectSeed }: WishlistFinderProps) {
+  const { locale } = useLanguage();
   const isAr = locale === 'ar';
 
   const [edition, setEdition] = useState<MinecraftEdition>('java');
-  const [version, setVersion] = useState<string>(() => validateVersion(selectedVersion).version);
+  const [version, setVersion] = useState<string>(() => validateVersion(selectedVersion).version || '1.21.4');
   const [selectedStructures, setSelectedStructures] = useState<SupportedStructureId[]>(['Village']);
   const [selectedBiomes, setSelectedBiomes] = useState<SupportedBiomeId[]>(['cherry_grove']);
   const [maxDistance, setMaxDistance] = useState<number>(2000);
-  const [mandatoryDistance, setMandatoryDistance] = useState<boolean>(false);
-  const [direction, setDirection] = useState<CardinalDirection | 'any'>('any');
+  const [coLocateInOneArea, setCoLocateInOneArea] = useState<boolean>(true);
+  const [highlightOnMap, setHighlightOnMap] = useState<boolean>(true);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+
+  const [direction, setDirection] = useState<'any' | CardinalDirection>('any');
   const [spawnNear, setSpawnNear] = useState<boolean>(true);
-  const [closeTogether, setCloseTogether] = useState<boolean>(true);
+  const [mandatoryDistance, setMandatoryDistance] = useState<boolean>(false);
   const [wantsAnomaly, setWantsAnomaly] = useState<boolean>(false);
 
   const [isSearching, setIsSearching] = useState(false);
-  const [progressInfo, setProgressInfo] = useState<{ checked: number; total: number; seed: string }>({
-    checked: 0,
-    total: 0,
-    seed: '',
-  });
-  const [results, setResults] = useState<SmartSearchCandidateResult[] | null>(null);
-  const [searchMeta, setSearchMeta] = useState<{ scanned: number; elapsedMs: number } | null>(null);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ checked: number; total: number; seed: string } | null>(null);
+  const [results, setResults] = useState<SmartSearchCandidateResult[]>([]);
+  const [scanMeta, setScanMeta] = useState<{ scanned: number; elapsedMs: number } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
-  const ArrowIcon = dir === 'rtl' ? ArrowLeft : ArrowRight;
-  const features = getVersionFeatures(version);
+  const features = useMemo(() => getVersionFeatures(version), [version]);
 
-  const isStructureAvailable = (id: SupportedStructureId): boolean => {
-    if (id === 'Ancient City') return features.hasAncientCity;
-    if (id === 'Trail Ruins') return features.hasTrailRuins;
-    if (id === 'Trial Chambers') return features.hasTrialChambers;
+  const isStructureAllowed = (id: SupportedStructureId) => {
+    if (id === 'Ancient City' && !features.hasAncientCity) return false;
+    if (id === 'Trial Chambers' && !features.hasTrialChambers) return false;
+    if (id === 'Trail Ruins' && !features.hasTrailRuins) return false;
     return true;
   };
 
-  const isBiomeAvailable = (id: SupportedBiomeId): boolean => {
-    if (id === 'cherry_grove') return features.hasCherryGroves;
-    if (id === 'pale_garden') return features.hasPaleGarden;
+  const isBiomeAllowed = (id: SupportedBiomeId) => {
+    if (id === 'cherry_grove' && !features.hasCherryGroves) return false;
+    if (id === 'pale_garden' && !features.hasPaleGarden) return false;
     return true;
-  };
-
-  const handleVersionChange = (nextVer: string) => {
-    const resolved = validateVersion(nextVer).version;
-    setVersion(resolved);
-    const nextFeat = getVersionFeatures(resolved);
-    setSelectedStructures((prev) =>
-      prev.filter((s) => {
-        if (s === 'Ancient City') return nextFeat.hasAncientCity;
-        if (s === 'Trail Ruins') return nextFeat.hasTrailRuins;
-        if (s === 'Trial Chambers') return nextFeat.hasTrialChambers;
-        return true;
-      })
-    );
-    setSelectedBiomes((prev) =>
-      prev.filter((b) => {
-        if (b === 'cherry_grove') return nextFeat.hasCherryGroves;
-        if (b === 'pale_garden') return nextFeat.hasPaleGarden;
-        return true;
-      })
-    );
-    if (onVersionChange) onVersionChange(resolved);
   };
 
   const toggleStructure = (id: SupportedStructureId) => {
-    if (!isStructureAvailable(id)) return;
+    if (!isStructureAllowed(id)) return;
     setSelectedStructures((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const toggleBiome = (id: SupportedBiomeId) => {
-    if (!isBiomeAvailable(id)) return;
+    if (!isBiomeAllowed(id)) return;
     setSelectedBiomes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const applyCombo = (combo: QuickCombo) => {
-    setSelectedStructures(combo.structures.filter((s) => isStructureAvailable(s)));
-    setSelectedBiomes(combo.biomes.filter((b) => isBiomeAvailable(b)));
+  const handleVersionSelect = (nextVer: string) => {
+    setVersion(nextVer);
+    onVersionChange?.(nextVer);
+    const nf = getVersionFeatures(nextVer);
+    setSelectedStructures((prev) =>
+      prev.filter((id) => {
+        if (id === 'Ancient City' && !nf.hasAncientCity) return false;
+        if (id === 'Trial Chambers' && !nf.hasTrialChambers) return false;
+        if (id === 'Trail Ruins' && !nf.hasTrailRuins) return false;
+        return true;
+      })
+    );
+    setSelectedBiomes((prev) =>
+      prev.filter((id) => {
+        if (id === 'cherry_grove' && !nf.hasCherryGroves) return false;
+        if (id === 'pale_garden' && !nf.hasPaleGarden) return false;
+        return true;
+      })
+    );
+  };
+
+  const applyQuickCombo = (combo: QuickCombo) => {
+    setSelectedStructures(combo.structures.filter(isStructureAllowed));
+    setSelectedBiomes(combo.biomes.filter(isBiomeAllowed));
     setMaxDistance(combo.maxDistance);
-    setMandatoryDistance(combo.maxDistance <= 1000);
-    setSpawnNear(combo.spawnNear);
-    setCloseTogether(combo.closeTogether);
-    setWantsAnomaly(Boolean(combo.wantsAnomaly));
+    setCoLocateInOneArea(true);
+    setSpawnNear(true);
     setDirection('any');
+    setMandatoryDistance(false);
+    setWantsAnomaly(Boolean(combo.wantsAnomaly));
+    setResults([]);
+    setScanMeta(null);
   };
 
   const handleReset = () => {
-    setEdition('java');
+    abortRef.current?.abort();
     setSelectedStructures([]);
     setSelectedBiomes([]);
-    setMaxDistance(2000);
-    setMandatoryDistance(false);
     setDirection('any');
+    setMaxDistance(2000);
+    setCoLocateInOneArea(true);
     setSpawnNear(true);
-    setCloseTogether(false);
+    setMandatoryDistance(false);
     setWantsAnomaly(false);
-    setResults(null);
-    setSearchError(null);
+    setResults([]);
+    setScanMeta(null);
+    setProgress(null);
   };
 
-  const criteria: ParsedSearchCriteria = useMemo(() => {
-    const warnings: { ar: string; en: string }[] = [];
-    if (edition === 'bedrock' && selectedStructures.length > 0) {
-      warnings.push({
-        ar: 'ملاحظة فنية لـ Bedrock: التضاريس والبيومات متطابقة 100% مع Java، لكن إحداثيات الهياكل تختلف وتُوسم كـ غير محققة لـ Bedrock.',
-        en: 'Bedrock accuracy note: Terrain/biomes have 100% parity with Java, while structure coordinates differ and will be marked unverified for Bedrock.',
-      });
-    }
+  const selectedCount = selectedStructures.length + selectedBiomes.length + (wantsAnomaly ? 1 : 0);
 
+  const buildCriteria = (): ParsedSearchCriteria => {
     let presetHint: ParsedSearchCriteria['presetHint'];
     if (wantsAnomaly) presetHint = 'glitch_hunter';
     else if (selectedBiomes.includes('cherry_grove')) presetHint = 'aesthetic_creator';
@@ -223,8 +229,16 @@ export default function WishlistFinder({
     else if (selectedStructures.some((s) => s === 'Trial Chambers' || s === 'Ancient City')) presetHint = 'dungeon_raider';
     else if (selectedStructures.includes('Village')) presetHint = 'economy_mogul';
 
+    const warnings: { ar: string; en: string }[] = [];
+    if (edition === 'bedrock' && selectedStructures.length > 0) {
+      warnings.push({
+        ar: 'ملاحظة لـ Bedrock: البيومات والتضاريس متطابقة 100% مع Java في 1.18+، لكن إحداثيات الهياكل تخص Java ولا تُعد موثقة لـ Bedrock.',
+        en: 'Bedrock note: Biomes/terrain match Java 1.18+, while structure coordinates are Java-only.',
+      });
+    }
+
     return {
-      rawPrompt: 'checkbox-builder',
+      rawPrompt: '',
       edition,
       editionExplicit: true,
       version,
@@ -237,8 +251,8 @@ export default function WishlistFinder({
       })),
       biomes: selectedBiomes,
       spawnNear,
-      spawnRadius: maxDistance <= 1200 ? maxDistance : 800,
-      closeTogether,
+      spawnRadius: Math.min(maxDistance, 1000),
+      closeTogether: coLocateInOneArea && selectedStructures.length + selectedBiomes.length >= 2,
       maxDistance,
       wantsAnomaly,
       presetHint,
@@ -246,444 +260,540 @@ export default function WishlistFinder({
       clarifications: [],
       warnings,
     };
-  }, [edition, version, selectedStructures, selectedBiomes, maxDistance, mandatoryDistance, direction, spawnNear, closeTogether, wantsAnomaly]);
-
-  const hasSelection = selectedStructures.length > 0 || selectedBiomes.length > 0 || wantsAnomaly;
-
-  const copyValue = (key: string, val: string) => {
-    navigator.clipboard.writeText(val);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1800);
   };
 
   const handleStartSearch = async () => {
-    if (!hasSelection) return;
-    setIsSearching(true);
-    setSearchError(null);
-    setResults(null);
-    setProgressInfo({ checked: 0, total: 14, seed: '' });
+    if (selectedCount === 0) return;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
 
-    const controller = new AbortController();
-    abortRef.current = controller;
+    setIsSearching(true);
+    setResults([]);
+    setScanMeta(null);
+    setProgress({ checked: 0, total: 18, seed: '...' });
 
     try {
-      const out = await executeSmartSeedSearch(
-        criteria,
-        (checked, total, seed) => setProgressInfo({ checked, total, seed }),
-        controller.signal
+      const res = await executeSmartSeedSearch(
+        buildCriteria(),
+        (checked, total, seed) => setProgress({ checked, total, seed }),
+        ctrl.signal
       );
-      setResults(out.results);
-      setSearchMeta({ scanned: out.seedsScanned, elapsedMs: out.elapsedMs });
-    } catch (err) {
-      setSearchError(err instanceof Error ? err.message : 'Search failed.');
+      if (!ctrl.signal.aborted) {
+        setResults(res.results);
+        setScanMeta({ scanned: res.seedsScanned, elapsedMs: res.elapsedMs });
+      }
     } finally {
-      abortRef.current = null;
-      setIsSearching(false);
+      if (!ctrl.signal.aborted) setIsSearching(false);
     }
   };
 
-  const handleCancelSearch = () => {
-    if (abortRef.current) {
-      abortRef.current.abort();
-      abortRef.current = null;
+  const handleCopy = (key: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1600);
+  };
+
+  const tierStyle = (tier: SmartSearchCandidateResult['matchTier']) => {
+    if (tier === 'Exact Match') {
+      return 'bg-[#5B8731] text-white border-t-2 border-l-2 border-[#82B948] border-r-2 border-b-2 border-[#2A4413]';
     }
-    setIsSearching(false);
-  };
-
-  const formatDirectionLabel = (d: string) => {
-    const map: Record<string, { ar: string; en: string }> = {
-      north: { ar: 'شمال', en: 'North' },
-      south: { ar: 'جنوب', en: 'South' },
-      east: { ar: 'شرق', en: 'East' },
-      west: { ar: 'غرب', en: 'West' },
-    };
-    return map[d]?.[isAr ? 'ar' : 'en'] || d;
-  };
-
-  const tierBadgeStyle = (tier: SmartSearchCandidateResult['matchTier']) => {
-    if (tier === 'Exact Match') return 'bg-[#5B8731] text-white border-[#89BD44]';
-    if (tier === 'Strong Match') return 'bg-[#0284C7] text-white border-[#38BDF8]';
-    return 'bg-[#D97706] text-white border-[#FBBF24]';
+    if (tier === 'Strong Match') {
+      return 'bg-[#0284C7] text-white border-t-2 border-l-2 border-[#38BDF8] border-r-2 border-b-2 border-[#075985]';
+    }
+    return 'bg-[#D97706] text-white border-t-2 border-l-2 border-[#FBBF24] border-r-2 border-b-2 border-[#92400E]';
   };
 
   return (
-    <div className="w-full mc-gui-panel p-4 sm:p-6 space-y-5 shadow-[3px_3px_0_#000000]">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#7B7B7B]/40">
-        <div>
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-[#FADB44]" />
-            <h2 className="font-mc-heading text-lg font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
-              {isAr ? 'مكتشف البذور الذكي — حدد خياراتك' : 'Smart Seed Discovery — Pick Your Checkboxes'}
-            </h2>
-          </div>
-          <p className="text-xs text-[#555555] dark:text-[#94A3B8] mt-1 font-medium">
-            {isAr
-              ? 'اختر الهياكل والبيومات والمسافة عبر مربعات الاختيار واضغط بحث ليخرج لك المحرك بذوراً حقيقية مُتحقَّقاً منها.'
-              : 'Check the structures, biomes, and distance limits you want — then search for real engine-verified seeds.'}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleReset}
-          className="mc-button px-3 py-1.5 font-mc-mono text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5 text-[#D97706]" />
-          <span>{isAr ? 'مسح الاختيارات' : 'Reset'}</span>
-        </button>
-      </div>
-
-      {/* Quick Combos */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] font-mc-mono font-bold text-[#555555] dark:text-[#94A3B8] me-1">
-          {isAr ? 'اختيارات جاهزة:' : 'Quick Combos:'}
-        </span>
-        {QUICK_COMBOS.map((combo) => (
-          <button
-            key={combo.id}
-            type="button"
-            onClick={() => applyCombo(combo)}
-            className="mc-button px-2.5 py-1 text-[11px] font-bold text-[#222] dark:text-[#CBD5E1] cursor-pointer"
-          >
-            {isAr ? combo.ar : combo.en}
-          </button>
-        ))}
-      </div>
-
-      {/* Row 1: Edition, Version, Direction, Distance */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-[#D2D2D2] dark:bg-[#14171F] p-3.5 border border-[#7B7B7B]/40 text-xs font-mc-mono">
-        <div>
-          <label className="block font-bold mb-1 text-[#333] dark:text-[#CBD5E1]">
-            {isAr ? '1. النسخة (Edition)' : '1. Edition'}
-          </label>
-          <select
-            value={edition}
-            onChange={(e) => setEdition(e.target.value as MinecraftEdition)}
-            className="w-full bg-white dark:bg-[#1E212B] border border-[#7B7B7B] px-2.5 py-1.5 font-bold"
-          >
-            <option value="java">Java Edition</option>
-            <option value="bedrock">Bedrock (Biomes Parity)</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block font-bold mb-1 text-[#333] dark:text-[#CBD5E1]">
-            {isAr ? '2. الإصدار (Version)' : '2. Version'}
-          </label>
-          <select
-            value={version}
-            onChange={(e) => handleVersionChange(e.target.value)}
-            className="w-full bg-white dark:bg-[#1E212B] border border-[#7B7B7B] px-2.5 py-1.5 font-bold"
-          >
-            {SUPPORTED_VERSIONS.map((v) => (
-              <option key={v} value={v}>{v}</option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block font-bold mb-1 text-[#333] dark:text-[#CBD5E1]">
-            {isAr ? '3. الاتجاه من البداية' : '3. Direction'}
-          </label>
-          <select
-            value={direction}
-            onChange={(e) => setDirection(e.target.value as CardinalDirection | 'any')}
-            className="w-full bg-white dark:bg-[#1E212B] border border-[#7B7B7B] px-2.5 py-1.5 font-bold"
-          >
-            <option value="any">{isAr ? 'أي اتجاه' : 'Any Direction'}</option>
-            <option value="north">{isAr ? 'شمال (North)' : 'North'}</option>
-            <option value="south">{isAr ? 'جنوب (South)' : 'South'}</option>
-            <option value="east">{isAr ? 'شرق (East)' : 'East'}</option>
-            <option value="west">{isAr ? 'غرب (West)' : 'West'}</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block font-bold mb-1 text-[#333] dark:text-[#CBD5E1]">
-            {isAr ? `4. أقصى مسافة: ${maxDistance}m` : `4. Max Distance: ${maxDistance}m`}
-          </label>
-          <input
-            type="range"
-            min={500}
-            max={4500}
-            step={250}
-            value={maxDistance}
-            onChange={(e) => setMaxDistance(Number(e.target.value))}
-            className="w-full accent-[#5B8731] mt-1.5 cursor-pointer"
-          />
-        </div>
-      </div>
-
-      {/* Row 2: Structures Checkboxes */}
-      <div className="space-y-2">
-        <div className="text-xs font-mc-heading font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
-          {isAr ? '🏛️ الهياكل المطلوبة (اختر واحداً أو أكثر):' : '🏛️ Required Structures (Select one or more):'}
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 text-xs font-mc-mono">
-          {STRUCTURE_CATALOG.map((st) => {
-            const available = isStructureAvailable(st.id);
-            const checked = selectedStructures.includes(st.id);
-            return (
-              <label
-                key={st.id}
-                className={`flex items-center gap-2 p-2 border select-none transition-colors ${
-                  !available
-                    ? 'opacity-45 cursor-not-allowed bg-black/10 border-[#666]/30'
-                    : checked
-                      ? 'bg-[#5B8731]/20 border-[#5B8731] text-[#1E1E1E] dark:text-[#F1F5F9] font-bold cursor-pointer'
-                      : 'bg-[#E5E5E5] dark:bg-[#191C24] border-[#7B7B7B]/40 text-[#333] dark:text-[#CBD5E1] hover:border-[#5B8731] cursor-pointer'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={!available}
-                  onChange={() => toggleStructure(st.id)}
-                  className="accent-[#5B8731] w-3.5 h-3.5 shrink-0"
-                />
-                <span className="truncate">
-                  {isAr ? st.ar : st.en}
-                  {!available && st.minVersion ? ` (${st.minVersion}+)` : ''}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Row 3: Biomes & Landmarks Checkboxes */}
-      <div className="space-y-2">
-        <div className="text-xs font-mc-heading font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
-          {isAr ? '🌸 البيومات والمعالم الطبيعية:' : '🌸 Biomes & Natural Landmarks:'}
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 text-xs font-mc-mono">
-          {BIOME_CATALOG.map((bm) => {
-            const available = isBiomeAvailable(bm.id);
-            const checked = selectedBiomes.includes(bm.id);
-            return (
-              <label
-                key={bm.id}
-                className={`flex items-center gap-2 p-2 border select-none transition-colors ${
-                  !available
-                    ? 'opacity-45 cursor-not-allowed bg-black/10 border-[#666]/30'
-                    : checked
-                      ? 'bg-[#BE185D]/20 border-[#EC4899] text-[#1E1E1E] dark:text-[#F1F5F9] font-bold cursor-pointer'
-                      : 'bg-[#E5E5E5] dark:bg-[#191C24] border-[#7B7B7B]/40 text-[#333] dark:text-[#CBD5E1] hover:border-[#EC4899] cursor-pointer'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={!available}
-                  onChange={() => toggleBiome(bm.id)}
-                  className="accent-[#EC4899] w-3.5 h-3.5 shrink-0"
-                />
-                <span className="truncate">
-                  {isAr ? bm.ar : bm.en}
-                  {!available && bm.minVersion ? ` (${bm.minVersion}+)` : ''}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Row 4: Extra Preferences Checkboxes */}
-      <div className="flex flex-wrap gap-3 text-xs font-mc-mono pt-1">
-        <label className="flex items-center gap-2 px-2.5 py-1.5 bg-[#E5E5E5] dark:bg-[#191C24] border border-[#7B7B7B]/40 cursor-pointer">
-          <input type="checkbox" checked={spawnNear} onChange={(e) => setSpawnNear(e.target.checked)} className="accent-[#5B8731]" />
-          <span>{isAr ? 'قريب من نقطة البداية (Spawn)' : 'Close to Spawn'}</span>
-        </label>
-
-        <label className="flex items-center gap-2 px-2.5 py-1.5 bg-[#E5E5E5] dark:bg-[#191C24] border border-[#7B7B7B]/40 cursor-pointer">
-          <input type="checkbox" checked={closeTogether} onChange={(e) => setCloseTogether(e.target.checked)} className="accent-[#5B8731]" />
-          <span>{isAr ? 'مواقع متقاربة مع بعض' : 'All locations close together'}</span>
-        </label>
-
-        <label className="flex items-center gap-2 px-2.5 py-1.5 bg-[#E5E5E5] dark:bg-[#191C24] border border-[#7B7B7B]/40 cursor-pointer">
-          <input type="checkbox" checked={mandatoryDistance} onChange={(e) => setMandatoryDistance(e.target.checked)} className="accent-[#D97706]" />
-          <span>{isAr ? 'المسافة شرط إلزامي صارم' : 'Strict distance filter'}</span>
-        </label>
-
-        <label className="flex items-center gap-2 px-2.5 py-1.5 bg-[#E5E5E5] dark:bg-[#191C24] border border-[#7B7B7B]/40 cursor-pointer">
-          <input type="checkbox" checked={wantsAnomaly} onChange={(e) => setWantsAnomaly(e.target.checked)} className="accent-[#9333EA]" />
-          <span>{isAr ? '🌀 بحث عن بذور قلتشات وخوارق' : '🌀 Glitch / Worldgen Anomaly'}</span>
-        </label>
-      </div>
-
-      {/* Technical Warnings */}
-      {criteria.warnings.length > 0 && (
-        <div className="p-3 bg-[#FEF3C7] dark:bg-[#451A03]/60 border border-[#D97706]/50 space-y-1 text-xs font-mc-mono">
-          {criteria.warnings.map((w, idx) => (
-            <div key={idx} className="flex items-start gap-2 text-[#92400E] dark:text-[#FDE68A]">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
-              <span>{isAr ? w.ar : w.en}</span>
+    <div className="w-full max-w-4xl mx-auto text-start space-y-4">
+      {/* Main Cartography Seed Finder Panel */}
+      <div className="w-full mc-gui-panel p-4 sm:p-5 space-y-4">
+        {/* Header + Clear */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#C0C0C0] dark:border-[#334155] pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 bg-[#5B8731] border-t-2 border-l-2 border-[#82B948] border-r-2 border-b-2 border-[#2A4413] flex items-center justify-center text-[#FADB44] shadow-[1px_1px_0_#000]">
+              <Sparkles className="w-4 h-4" />
             </div>
+            <div>
+              <h3 className="text-sm sm:text-base font-mc-heading uppercase tracking-wider text-[#1E1E1E] dark:text-[#F1F5F9]">
+                {isAr ? 'مكتشف البذور العكسي (Seed Finder)' : 'Seed Finder'}
+              </h3>
+              <p className="text-[11px] font-medium text-[#555555] dark:text-[#94A3B8]">
+                {isAr
+                  ? 'اختر البيومات والهياكل المطلوبة وسيتم التحقق منها فعلياً في محرك Cubiomes'
+                  : 'Select biomes & structures to find verified seeds where they generate together'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleReset}
+            className="mc-button px-2.5 py-1.5 text-[11px] font-mc-heading uppercase tracking-wider text-[#444] dark:text-[#CBD5E1] inline-flex items-center gap-1 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            {isAr ? 'تفريغ' : 'Clear'}
+          </button>
+        </div>
+
+        {/* Quick Presets */}
+        <div className="flex flex-wrap gap-1.5">
+          {QUICK_COMBOS.map((combo) => (
+            <button
+              key={combo.id}
+              type="button"
+              onClick={() => applyQuickCombo(combo)}
+              className="mc-button px-2.5 py-1 text-[11px] font-bold text-[#333333] dark:text-[#E2E8F0] cursor-pointer hover:text-[#5B8731] dark:hover:text-[#82B948]"
+            >
+              {isAr ? combo.ar : combo.en}
+            </button>
           ))}
         </div>
-      )}
 
-      {/* Search Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#7B7B7B]/30">
-        <div className="text-xs font-mc-mono text-[#555] dark:text-[#94A3B8]">
-          {hasSelection ? (
-            <span>
-              {isAr
-                ? `المحدد: ${selectedStructures.length} هياكل · ${selectedBiomes.length} بيوم · ${edition.toUpperCase()} ${version} (≤ ${maxDistance}m)`
-                : `Selected: ${selectedStructures.length} structures · ${selectedBiomes.length} biomes · ${edition.toUpperCase()} ${version} (≤ ${maxDistance}m)`}
-            </span>
-          ) : (
-            <span className="text-[#D97706] font-bold">
-              {isAr ? '⚠️ اختر هيكلاً أو بيوماً واحداً على الأقل لبدء البحث' : '⚠️ Select at least one structure, biome, or glitch'}
-            </span>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleStartSearch}
-          disabled={!hasSelection || isSearching}
-          className="mc-btn-green px-6 py-2.5 font-mc-heading text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-          <span>{isSearching ? (isAr ? 'جاري الفحص والتحقق...' : 'Verifying...') : (isAr ? 'بحث واستخراج البذور الموثقة' : 'Search Verified Seeds')}</span>
-        </button>
-      </div>
-
-      {/* Live Progress */}
-      {isSearching && (
-        <div className="animate-mc-pop p-4 bg-[#E0E0E0] dark:bg-[#14171F] border border-[#5B8731] space-y-2 font-mc-mono text-xs">
+        {/* 1. Biomes Wanted */}
+        <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-[#5B8731] dark:text-[#84CC16]">
-              {isAr
-                ? `جاري التحقق عبر Cubiomes (${progressInfo.checked}/${progressInfo.total || '...'})`
-                : `Verifying via Cubiomes (${progressInfo.checked}/${progressInfo.total || '...'})`}
-            </span>
-            <button
-              type="button"
-              onClick={handleCancelSearch}
-              className="mc-button px-2.5 py-0.5 text-[11px] text-[#B91C1C] font-bold cursor-pointer"
-            >
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </button>
+            <label className="font-mc-mono text-[11px] text-[#333333] dark:text-[#CBD5E1] font-bold uppercase flex items-center gap-1.5">
+              <span className="w-2 h-2 bg-[#0284C7]" />
+              <span>{isAr ? 'Biomes wanted — البيومات والمعالم المطلوبة' : 'Biomes wanted'}</span>
+            </label>
+            {selectedBiomes.length > 0 && (
+              <span className="font-mc-mono text-[11px] text-[#0284C7] dark:text-[#38BDF8] font-bold">
+                [{selectedBiomes.length}]
+              </span>
+            )}
           </div>
-          <div className="w-full h-2 bg-black/20 overflow-hidden">
-            <div
-              className="h-full bg-[#5B8731] transition-all duration-200"
-              style={{
-                width: `${progressInfo.total > 0 ? Math.min(100, Math.round((progressInfo.checked / progressInfo.total) * 100)) : 15}%`,
-              }}
-            />
+          <div className="flex flex-wrap gap-1.5">
+            {BIOME_CATALOG.map((b) => {
+              const allowed = isBiomeAllowed(b.id);
+              const checked = selectedBiomes.includes(b.id);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  disabled={!allowed}
+                  onClick={() => toggleBiome(b.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold transition-transform duration-100 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed active:translate-x-[1px] active:translate-y-[1px] ${
+                    checked
+                      ? 'bg-[#0284C7] text-white border-t-2 border-l-2 border-[#38BDF8] border-r-2 border-b-2 border-[#075985] shadow-[1px_1px_0_#000]'
+                      : 'mc-button text-[#333333] dark:text-[#CBD5E1]'
+                  }`}
+                >
+                  <span>{BIOME_ICONS[b.id]}</span>
+                  <span>{isAr ? b.ar : b.en}</span>
+                  {checked && <Check className="w-3.5 h-3.5 text-[#FADB44]" />}
+                </button>
+              );
+            })}
           </div>
         </div>
-      )}
 
-      {/* Results */}
-      {!isSearching && results !== null && (
-        <div className="space-y-4">
-          <div className="text-xs font-mc-mono font-bold text-[#1E1E1E] dark:text-[#F1F5F9] pb-2 border-b border-[#7B7B7B]/30">
-            {isAr
-              ? `تم فحص ${searchMeta?.scanned ?? 0} بذور مرشحة والتحقق منها في ${searchMeta?.elapsedMs ?? 0}ms:`
-              : `Verified ${searchMeta?.scanned ?? 0} candidate seeds in ${searchMeta?.elapsedMs ?? 0}ms:`}
+        {/* 2. Structures Wanted */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="font-mc-mono text-[11px] text-[#333333] dark:text-[#CBD5E1] font-bold uppercase flex items-center gap-1.5">
+              <span className="w-2 h-2 bg-[#5B8731]" />
+              <span>{isAr ? 'Structures wanted — الهياكل المطلوبة' : 'Structures wanted'}</span>
+            </label>
+            {selectedStructures.length > 0 && (
+              <span className="font-mc-mono text-[11px] text-[#5B8731] dark:text-[#82B948] font-bold">
+                [{selectedStructures.length}]
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {STRUCTURE_CATALOG.map((st) => {
+              const allowed = isStructureAllowed(st.id);
+              const checked = selectedStructures.includes(st.id);
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  disabled={!allowed}
+                  onClick={() => toggleStructure(st.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold transition-transform duration-100 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed active:translate-x-[1px] active:translate-y-[1px] ${
+                    checked
+                      ? 'bg-[#5B8731] text-white border-t-2 border-l-2 border-[#82B948] border-r-2 border-b-2 border-[#2A4413] shadow-[1px_1px_0_#000]'
+                      : 'mc-button text-[#333333] dark:text-[#CBD5E1]'
+                  }`}
+                >
+                  <span>{STRUCTURE_ICONS[st.id]}</span>
+                  <span>{isAr ? st.ar : st.en}</span>
+                  {checked && <Check className="w-3.5 h-3.5 text-[#FADB44]" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 3. Range + Co-location + Highlight */}
+        <div className="pt-3 border-t-2 border-[#C0C0C0] dark:border-[#334155] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] me-1">
+              {isAr ? 'النطاق:' : 'Range:'}
+            </span>
+            {RANGE_PRESETS.map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setMaxDistance(r)}
+                className={`px-2.5 py-1 font-mc-mono text-xs font-bold cursor-pointer ${
+                  maxDistance === r
+                    ? 'bg-[#5B8731] text-white border-t-2 border-l-2 border-[#82B948] border-r-2 border-b-2 border-[#2A4413] shadow-[1px_1px_0_#000]'
+                    : 'mc-button text-[#444] dark:text-[#CBD5E1]'
+                }`}
+              >
+                {r}m
+              </button>
+            ))}
           </div>
 
-          {searchError && (
-            <div className="p-3 bg-[#7A1E11] text-white font-mc-mono text-xs">
-              ⚠️ {searchError}
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#1E1E1E] dark:text-[#E2E8F0] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={coLocateInOneArea}
+                onChange={(e) => setCoLocateInOneArea(e.target.checked)}
+                className="accent-[#5B8731] w-3.5 h-3.5"
+              />
+              <span>{isAr ? '📍 جمعها جنب بعض (≤ 280m)' : '📍 Right next to each other (≤ 280m)'}</span>
+            </label>
+
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-[#1E1E1E] dark:text-[#E2E8F0] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={highlightOnMap}
+                onChange={(e) => setHighlightOnMap(e.target.checked)}
+                className="accent-[#0284C7] w-3.5 h-3.5"
+              />
+              <span>{isAr ? '🗺️ تمييز على الخريطة' : '🗺️ Highlight on Map'}</span>
+            </label>
+          </div>
+        </div>
+
+        {/* 4. Collapsible Advanced Options */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] hover:text-[#1E1E1E] dark:hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>{isAr ? 'خيارات متقدمة (النسخة، الإصدار، الاتجاه، القلتشات)' : 'Advanced options (Edition, Version, Direction)'}</span>
+            {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+
+          {showAdvanced && (
+            <div className="mt-2.5 mc-stone-card p-3 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
+                    {isAr ? 'النسخة (Edition)' : 'Edition'}
+                  </label>
+                  <div className="flex items-center bg-[#252830] p-0.5 border border-[#444855] shadow-inner">
+                    {(['java', 'bedrock'] as const).map((ed) => (
+                      <button
+                        key={ed}
+                        type="button"
+                        onClick={() => setEdition(ed)}
+                        className={`flex-1 px-2 py-1 font-mc-mono text-[11px] font-bold cursor-pointer ${
+                          edition === ed
+                            ? ed === 'java'
+                              ? 'bg-[#5B8731] text-white shadow-[1px_1px_0_#2A4413]'
+                              : 'bg-[#0284C7] text-white shadow-[1px_1px_0_#075985]'
+                            : 'text-[#94A3B8] hover:text-white'
+                        }`}
+                      >
+                        {ed === 'java' ? '☕ Java' : '🪨 Bedrock'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
+                    {isAr ? 'إصدار ماينكرافت' : 'Version'}
+                  </label>
+                  <select
+                    value={version}
+                    onChange={(e) => handleVersionSelect(e.target.value)}
+                    className="w-full mc-slot px-2.5 py-1.5 text-xs font-mc-mono text-white outline-none"
+                  >
+                    {SUPPORTED_VERSIONS.map((v) => (
+                      <option key={v} value={v} className="bg-[#1E293B]">
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
+                    {isAr ? 'الاتجاه من البداية' : 'Direction'}
+                  </label>
+                  <select
+                    value={direction}
+                    onChange={(e) => setDirection(e.target.value as 'any' | CardinalDirection)}
+                    className="w-full mc-slot px-2.5 py-1.5 text-xs font-mc-mono text-white outline-none"
+                  >
+                    <option value="any" className="bg-[#1E293B]">{isAr ? 'أي اتجاه' : 'Any'}</option>
+                    <option value="north" className="bg-[#1E293B]">{isAr ? 'شمال (North)' : 'North'}</option>
+                    <option value="south" className="bg-[#1E293B]">{isAr ? 'جنوب (South)' : 'South'}</option>
+                    <option value="east" className="bg-[#1E293B]">{isAr ? 'شرق (East)' : 'East'}</option>
+                    <option value="west" className="bg-[#1E293B]">{isAr ? 'غرب (West)' : 'West'}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-4 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#333333] dark:text-[#CBD5E1] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={spawnNear}
+                    onChange={(e) => setSpawnNear(e.target.checked)}
+                    className="accent-[#5B8731]"
+                  />
+                  <span>{isAr ? 'قريبة من نقطة البداية (Spawn)' : 'Close to Spawn'}</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#333333] dark:text-[#CBD5E1] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={mandatoryDistance}
+                    onChange={(e) => setMandatoryDistance(e.target.checked)}
+                    className="accent-[#5B8731]"
+                  />
+                  <span>{isAr ? 'فلتر مسافة صارم' : 'Strict distance filter'}</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#7E22CE] dark:text-[#C084FC] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={wantsAnomaly}
+                    onChange={(e) => setWantsAnomaly(e.target.checked)}
+                    className="accent-[#A855F7]"
+                  />
+                  <span>{isAr ? '🌀 بذور قلتشات وخوارق التوليد' : '🌀 Glitch / Worldgen Anomaly'}</span>
+                </label>
+              </div>
             </div>
           )}
+        </div>
+
+        {/* Bedrock Accuracy Warning */}
+        {edition === 'bedrock' && selectedStructures.length > 0 && (
+          <div className="p-2.5 bg-[#FFFBEB] dark:bg-[#451A03] border-2 border-[#F59E0B] flex items-start gap-2 text-xs text-[#92400E] dark:text-[#FDE68A]">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]" />
+            <span>
+              {isAr
+                ? 'في Bedrock (1.18+): البيومات والتضاريس متطابقة 100% مع Java، بينما مواقع الهياكل تخص Java وتُعلَّم كغير موثقة لـ Bedrock.'
+                : 'Bedrock 1.18+: Biomes/terrain match Java 100%, while structure coordinates are Java-only and marked unverified.'}
+            </span>
+          </div>
+        )}
+
+        {/* Primary Search CTA */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="font-mc-mono text-[11px] font-bold text-[#555555] dark:text-[#94A3B8]">
+            {selectedCount === 0
+              ? isAr
+                ? 'اختر بيوماً أو هيكلاً واحداً على الأقل'
+                : 'Select at least 1 biome or structure'
+              : isAr
+                ? `[${selectedCount}] شروط · ${coLocateInOneArea && selectedCount >= 2 ? 'جنب بعض ≤ 280m' : `نطاق ${maxDistance}m`}`
+                : `[${selectedCount}] selected · ${coLocateInOneArea && selectedCount >= 2 ? '≤ 280m apart' : `${maxDistance}m range`}`}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {isSearching && (
+              <button
+                type="button"
+                onClick={() => {
+                  abortRef.current?.abort();
+                  setIsSearching(false);
+                }}
+                className="mc-button px-3.5 py-2 text-xs font-mc-heading uppercase tracking-wider text-[#333] dark:text-[#E2E8F0] cursor-pointer"
+              >
+                {isAr ? 'إيقاف' : 'Stop'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleStartSearch}
+              disabled={selectedCount === 0 || isSearching}
+              className="mc-btn-green px-5 py-2.5 text-xs font-mc-heading uppercase tracking-wider shadow-[2px_2px_0_#000] transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4 text-[#FADB44]" />}
+              <span>{isAr ? 'ابحث عن بذور مطابقة' : 'Find Seeds'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Progress Bar */}
+        {isSearching && progress && (
+          <div className="space-y-1">
+            <div className="flex justify-between font-mc-mono text-[11px] text-[#555555] dark:text-[#94A3B8]">
+              <span>
+                {isAr
+                  ? `فحص البذور في محرك Cubiomes (${progress.checked}/${progress.total})...`
+                  : `Scanning in Cubiomes (${progress.checked}/${progress.total})...`}
+              </span>
+              <span className="text-[#5B8731] dark:text-[#82B948] font-bold" dir="ltr">
+                {progress.seed}
+              </span>
+            </div>
+            <div className="h-2 w-full bg-[#252830] border border-[#444855]">
+              <div
+                className="h-full bg-[#5B8731] transition-all duration-300"
+                style={{ width: `${Math.max(8, Math.round((progress.checked / progress.total) * 100))}%` }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Tips Stone Card */}
+      <div className="mc-stone-card p-3 flex items-start gap-2.5 text-[11px] text-[#555555] dark:text-[#94A3B8]">
+        <Lightbulb className="w-4 h-4 text-[#D97706] dark:text-[#FBBF24] shrink-0 mt-0.5" />
+        <ul className="space-y-0.5 list-disc list-inside">
+          <li>
+            {isAr
+              ? 'وسّع النطاق (2000m أو 4000m) إذا لم تظهر نتائج سريعة.'
+              : 'Choose larger ranges (2000m / 4000m) if no exact matches appear quickly.'}
+          </li>
+          <li>
+            {isAr
+              ? 'في 1.18+ البيومات الحارة (صحراء) والباردة (ثلوج) لا تتجاور في بقعة صغيرة.'
+              : 'In 1.18+, hot desert and cold snow biomes do not generate right next to each other.'}
+          </li>
+          <li>
+            {isAr
+              ? 'البحث الفعلي يستهلك جزءاً من معالج الجهاز (CPU) لضمان دقة 100%.'
+              : 'Seed finding uses device CPU power for real engine verification.'}
+          </li>
+        </ul>
+      </div>
+
+      {/* Verified Results */}
+      {scanMeta && (
+        <div className="space-y-3">
+          <div className="px-1 font-mc-mono text-[11px] font-bold text-[#555555] dark:text-[#94A3B8]">
+            {isAr
+              ? `تم فحص ${scanMeta.scanned} بذرة خلال ${(scanMeta.elapsedMs / 1000).toFixed(1)} ثانية`
+              : `Verified ${scanMeta.scanned} seeds in ${(scanMeta.elapsedMs / 1000).toFixed(1)}s`}
+          </div>
 
           {results.length === 0 ? (
-            <div className="p-6 text-center bg-[#D8D8D8] dark:bg-[#14171F] border border-dashed border-[#7B7B7B] space-y-2 font-mc-mono text-xs">
-              <ShieldAlert className="w-7 h-7 text-[#D97706] mx-auto" />
-              <div className="font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
-                {isAr
-                  ? 'لم نعثر على بذرة تطابق هذه المربعات مجتمعة في الفحص الحالي.'
-                  : 'No seed matched all checked requirements in this scan.'}
+            <div className="mc-stone-card p-6 text-center space-y-1.5">
+              <AlertTriangle className="w-7 h-7 text-[#D97706] mx-auto" />
+              <div className="text-sm font-mc-heading uppercase text-[#1E1E1E] dark:text-[#F1F5F9]">
+                {isAr ? 'لم يتم العثور على بذرة تحقق هذه الشروط معاً' : 'No verified seed matched all criteria'}
               </div>
-              <p className="text-[#666] dark:text-[#94A3B8]">
+              <p className="text-xs text-[#555555] dark:text-[#94A3B8]">
                 {isAr
-                  ? 'جرّب توسيع المسافة أو تقليل الشروط ثم اضغط بحث من جديد.'
-                  : 'Try increasing max distance or unchecking a strict filter.'}
+                  ? 'جرّب زيادة النطاق إلى 4000m أو تقليل عدد الهياكل المختارة.'
+                  : 'Try expanding the range to 4000m or selecting fewer combined conditions.'}
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
-              {results.map((res, idx) => (
-                <div
-                  key={res.seed}
-                  className="animate-mc-pop bg-[#DCDCDC] dark:bg-[#161922] border-2 border-[#7B7B7B] dark:border-[#333842] p-4 space-y-3 shadow-[2px_2px_0_rgba(0,0,0,0.3)]"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#7B7B7B]/25">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mc-mono text-xs font-bold text-[#777] dark:text-[#94A3B8]">#{idx + 1}</span>
-                      <span className={`px-2 py-0.5 text-[11px] font-mc-mono font-bold border ${tierBadgeStyle(res.matchTier)}`}>
+            <div className="space-y-3">
+              {results.map((res) => (
+                <div key={res.seed} className="mc-stone-card p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`px-2.5 py-1 text-[11px] font-mc-heading uppercase tracking-wider shadow-[1px_1px_0_#000] ${tierStyle(res.matchTier)}`}>
                         {res.matchTier} · {res.matchPercent}%
                       </span>
-                      <span className="px-2 py-0.5 text-[11px] font-mc-mono bg-black/15 dark:bg-white/10 font-bold">
-                        {res.edition === 'bedrock' ? 'Bedrock (Parity)' : 'Java'} {res.version}
+                      <span className="font-mc-mono text-xs font-bold text-[#555555] dark:text-[#94A3B8]">
+                        {res.edition === 'java' ? '☕ Java' : '🪨 Bedrock'} · {res.version}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <code className="px-2.5 py-1 bg-[#1E1E1E] text-[#FADB44] font-mc-mono text-xs font-bold" dir="ltr">
+                    <div className="flex items-center gap-1.5">
+                      <code className="mc-slot px-2.5 py-1 text-xs font-mc-mono text-[#FADB44] font-bold" dir="ltr">
                         {res.seed}
                       </code>
                       <button
                         type="button"
-                        onClick={() => copyValue(`seed-${res.seed}`, res.seed)}
-                        className={`mc-button px-2 py-1 text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
-                          copiedKey === `seed-${res.seed}` ? 'animate-copy-flash text-[#17B85E]' : ''
-                        }`}
+                        onClick={() => handleCopy(`seed-${res.seed}`, res.seed)}
+                        className="mc-button p-1.5 text-[#333] dark:text-[#CBD5E1] cursor-pointer"
+                        title={isAr ? 'نسخ البذرة' : 'Copy seed'}
                       >
-                        {copiedKey === `seed-${res.seed}` ? <Check className="w-3.5 h-3.5 text-[#17B85E]" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{copiedKey === `seed-${res.seed}` ? (isAr ? 'نُسخ' : 'Copied') : (isAr ? 'نسخ' : 'Copy')}</span>
+                        {copiedKey === `seed-${res.seed}` ? (
+                          <Check className="w-3.5 h-3.5 text-[#5B8731]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
                       </button>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-[#222] dark:text-[#E2E8F0]">
-                      {isAr ? res.explanationAr : res.explanationEn}
-                    </span>
-                    <span className="font-mc-mono text-[11px] font-bold text-[#5B8731]" dir="ltr">
-                      Spawn: X: {res.spawn.x} | Z: {res.spawn.z}
-                    </span>
-                  </div>
+                  {/* Co-location Summary Banner */}
+                  {res.locations.length >= 2 && res.clusterCenter && res.clusterSpanMeters !== undefined && (
+                    <div
+                      className={`p-2.5 border-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 ${
+                        res.coLocated
+                          ? 'bg-[#ECFDF5] dark:bg-[#064E3B]/60 border-[#10B981] text-[#047857] dark:text-[#6EE7B7]'
+                          : 'bg-[#FFFBEB] dark:bg-[#451A03]/60 border-[#F59E0B] text-[#B45309] dark:text-[#FDE68A]'
+                      }`}
+                    >
+                      <span>
+                        {res.coLocated
+                          ? isAr
+                            ? `📍 جنب بعض في مكان واحد (نطاق ${res.clusterSpanMeters}m) عند X: ${res.clusterCenter.x}, Z: ${res.clusterCenter.z}`
+                            : `📍 Right next to each other (${res.clusterSpanMeters}m span) around X: ${res.clusterCenter.x}, Z: ${res.clusterCenter.z}`
+                          : isAr
+                            ? `↔️ متباعدة بمسافة ${res.clusterSpanMeters}m (أبعد من 280m) حول X: ${res.clusterCenter.x}, Z: ${res.clusterCenter.z}`
+                            : `↔️ Spread ${res.clusterSpanMeters}m apart (> 280m) around X: ${res.clusterCenter.x}, Z: ${res.clusterCenter.z}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopy(`center-${res.seed}`, `/tp @s ${res.clusterCenter!.x} ~ ${res.clusterCenter!.z}`)
+                        }
+                        className="mc-slot px-2 py-1 text-[11px] font-mc-mono text-[#FADB44] hover:text-white cursor-pointer"
+                        dir="ltr"
+                      >
+                        {copiedKey === `center-${res.seed}`
+                          ? '✓ Copied /tp'
+                          : `/tp @s ${res.clusterCenter.x} ~ ${res.clusterCenter.z}`}
+                      </button>
+                    </div>
+                  )}
 
+                  <p className="text-xs font-medium text-[#333333] dark:text-[#CBD5E1]">
+                    {isAr ? res.explanationAr : res.explanationEn}
+                  </p>
+
+                  {/* Locations Grid */}
                   {res.locations.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 font-mc-mono text-[11px]">
-                      {res.locations.map((loc, lIdx) => {
-                        const tp = loc.y ? `/tp ${loc.x} ${loc.y} ${loc.z}` : `/tp ${loc.x} ~ ${loc.z}`;
-                        const k = `tp-${res.seed}-${lIdx}`;
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {res.locations.map((loc, idx) => {
+                        const tpCmd = `/tp @s ${loc.x} ${loc.y ?? '~'} ${loc.z}`;
+                        const copyId = `${res.seed}-loc-${idx}`;
                         return (
                           <div
-                            key={k}
-                            className="p-2 bg-[#EAEAEA] dark:bg-[#11131A] border border-[#7B7B7B]/30 flex flex-col justify-between gap-1.5"
+                            key={copyId}
+                            className="p-2.5 bg-[#F5F5F5] dark:bg-[#0F172A] border-2 border-[#D4D4D4] dark:border-[#334155] flex items-center justify-between gap-2 text-xs"
                           >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
-                                {loc.kind === 'biome' ? '🌸 ' : '🏛️ '}
-                                {isAr ? loc.labelAr : loc.name}
-                              </span>
-                              <span className={loc.satisfied ? 'text-[#17B85E] font-bold' : 'text-[#D97706] font-bold'}>
-                                {loc.distanceToSpawn}m
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-1 text-[10px] text-[#666] dark:text-[#94A3B8]">
-                              <span dir="ltr">X:{loc.x} {loc.y ? `Y:${loc.y} ` : ''}Z:{loc.z}</span>
-                              <span>{formatDirectionLabel(loc.direction)}</span>
+                            <div className="min-w-0">
+                              <div className="font-bold text-[#1E1E1E] dark:text-[#F1F5F9] flex items-center gap-1.5">
+                                <MapPin className="w-3.5 h-3.5 text-[#5B8731] shrink-0" />
+                                <span className="truncate">{isAr ? loc.labelAr : loc.name}</span>
+                              </div>
+                              <div className="text-[11px] text-[#555555] dark:text-[#94A3B8] font-mc-mono mt-0.5" dir="ltr">
+                                X: {loc.x}, Z: {loc.z} · {loc.distanceToSpawn}m
+                              </div>
                             </div>
                             <button
                               type="button"
-                              onClick={() => copyValue(k, tp)}
-                              className={`mc-button px-2 py-0.5 text-[10px] font-bold flex items-center justify-between cursor-pointer ${
-                                copiedKey === k ? 'animate-copy-flash text-[#17B85E]' : ''
+                              onClick={() => handleCopy(copyId, tpCmd)}
+                              className={`mc-button shrink-0 px-2 py-1 text-[11px] font-mc-mono font-bold text-[#1E1E1E] dark:text-[#E2E8F0] cursor-pointer ${
+                                copiedKey === copyId ? 'animate-copy-flash' : ''
                               }`}
+                              dir="ltr"
                             >
-                              <span dir="ltr">{tp}</span>
-                              {copiedKey === k ? <Check className="w-3 h-3 text-[#17B85E]" /> : <Copy className="w-3 h-3 opacity-70" />}
+                              {copiedKey === copyId ? '✓ /tp' : '/tp'}
                             </button>
                           </div>
                         );
@@ -691,33 +801,50 @@ export default function WishlistFinder({
                     </div>
                   )}
 
-                  <div className="flex flex-wrap gap-2 text-[10px] font-mc-mono pt-1">
-                    {res.checks.map((chk, cIdx) => (
+                  {/* Condition Checklist */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {res.checks.map((c, idx) => (
                       <span
-                        key={cIdx}
-                        className={`px-2 py-0.5 border inline-flex items-center gap-1 ${
-                          chk.passed && chk.verified
-                            ? 'bg-[#5B8731]/15 border-[#5B8731]/40 text-[#3E651E] dark:text-[#84CC16]'
-                            : chk.partial
-                              ? 'bg-[#D97706]/15 border-[#D97706]/40 text-[#92400E] dark:text-[#FBBF24]'
-                              : 'bg-[#7A1E11]/15 border-[#7A1E11]/40 text-[#991B1B] dark:text-[#F87171]'
+                        key={idx}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold border ${
+                          !c.verified
+                            ? 'bg-[#FFFBEB] dark:bg-[#451A03] border-[#F59E0B] text-[#B45309] dark:text-[#FBBF24]'
+                            : c.passed
+                              ? 'bg-[#ECFDF5] dark:bg-[#064E3B] border-[#10B981] text-[#047857] dark:text-[#34D399]'
+                              : 'bg-[#FEF2F2] dark:bg-[#450A0A] border-[#EF4444] text-[#B91C1C] dark:text-[#FCA5A5]'
                         }`}
                       >
-                        {chk.passed && chk.verified ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                        <span>{isAr ? chk.labelAr : chk.labelEn}: {isAr ? chk.detailAr : chk.detailEn}</span>
+                        {c.passed && c.verified ? (
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                        ) : (
+                          <XCircle className="w-3 h-3 shrink-0" />
+                        )}
+                        <span>{isAr ? c.labelAr : c.labelEn}:</span>
+                        <span className="opacity-85">{isAr ? c.detailAr : c.detailEn}</span>
                       </span>
                     ))}
                   </div>
 
-                  <div className="pt-1 flex justify-end">
+                  {/* Open Map CTA */}
+                  <div className="flex items-center justify-between pt-2 border-t-2 border-[#E5E5E5] dark:border-[#334155]">
+                    <span className="font-mc-mono text-[11px] font-bold text-[#555555] dark:text-[#94A3B8]" dir="ltr">
+                      Spawn: ({res.spawn.x}, {res.spawn.z})
+                    </span>
                     <button
                       type="button"
                       onClick={() => onSelectSeed(res.seed, res.version)}
-                      className="mc-btn-green px-3.5 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      className="mc-btn-green px-4 py-1.5 text-xs font-mc-heading uppercase tracking-wider shadow-[2px_2px_0_#000] inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      <MapPin className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'فتح الخريطة التفاعلية والتحليل الكامل' : 'Open Interactive Map & Full Analysis'}</span>
-                      <ArrowIcon className="w-3.5 h-3.5" />
+                      <span>
+                        {highlightOnMap
+                          ? isAr
+                            ? 'افتح الخريطة وميّز المواقع'
+                            : 'Open Map & Highlight'
+                          : isAr
+                            ? 'افتح التحليل الكامل'
+                            : 'Open Full Analysis'}
+                      </span>
+                      {isAr ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
                     </button>
                   </div>
                 </div>

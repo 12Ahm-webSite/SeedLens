@@ -86,6 +86,9 @@ export interface SmartSearchCandidateResult {
   matchPercent: number;
   spawn: { x: number; z: number };
   locations: VerifiedLocationItem[];
+  clusterSpanMeters?: number;
+  clusterCenter?: { x: number; z: number };
+  coLocated?: boolean;
   checks: ConditionCheck[];
   explanationAr: string;
   explanationEn: string;
@@ -323,6 +326,79 @@ export function parseNaturalSeedRequest(
   };
 }
 
+interface CandidatePoint {
+  kind: 'structure' | 'biome';
+  reqIndex: number;
+  name: string;
+  labelAr: string;
+  x: number;
+  y?: number;
+  z: number;
+  dist: number;
+  direction: CardinalDirection;
+  viability: string;
+  withinLimit: boolean;
+  matchesDir: boolean;
+}
+
+/**
+ * Picks one candidate per requested requirement so all chosen targets are
+ * co-located in the tightest single area (minimum pairwise span), instead of
+ * picking each target closest to spawn on opposite sides of the world.
+ */
+function pickCoLocatedCombination(groups: CandidatePoint[][]): CandidatePoint[] {
+  const nonEmpty = groups.filter((g) => g.length > 0);
+  if (nonEmpty.length === 0) return [];
+  if (nonEmpty.length === 1) {
+    const preferred = nonEmpty[0].find((p) => p.withinLimit && p.matchesDir);
+    return [preferred || nonEmpty[0][0]];
+  }
+
+  let bestCombo: CandidatePoint[] = nonEmpty.map((g) => g.find((p) => p.withinLimit && p.matchesDir) || g[0]);
+  let bestScore = Infinity;
+
+  for (let gIdx = 0; gIdx < nonEmpty.length; gIdx++) {
+    for (const anchor of nonEmpty[gIdx]) {
+      const combo: CandidatePoint[] = [];
+      for (let j = 0; j < nonEmpty.length; j++) {
+        if (j === gIdx) {
+          combo.push(anchor);
+          continue;
+        }
+        let nearest = nonEmpty[j][0];
+        let bestD = Infinity;
+        for (const cand of nonEmpty[j]) {
+          const d = Math.hypot(cand.x - anchor.x, cand.z - anchor.z);
+          const penalty = (cand.withinLimit && cand.matchesDir ? 0 : 10000);
+          if (d + penalty < bestD) {
+            bestD = d + penalty;
+            nearest = cand;
+          }
+        }
+        combo.push(nearest);
+      }
+
+      let maxSpan = 0;
+      for (let a = 0; a < combo.length; a++) {
+        for (let b = a + 1; b < combo.length; b++) {
+          const span = Math.hypot(combo[a].x - combo[b].x, combo[a].z - combo[b].z);
+          if (span > maxSpan) maxSpan = span;
+        }
+      }
+      const failedConstraints = combo.filter((c) => !c.withinLimit || !c.matchesDir).length;
+      const avgDist = combo.reduce((s, c) => s + c.dist, 0) / combo.length;
+      const score = failedConstraints * 50000 + maxSpan + avgDist * 0.12;
+
+      if (score < bestScore) {
+        bestScore = score;
+        bestCombo = combo;
+      }
+    }
+  }
+
+  return bestCombo;
+}
+
 export function evaluateSeedAgainstCriteria(
   analysis: AnalyzeSuccessResponse,
   criteria: ParsedSearchCriteria
@@ -358,6 +434,7 @@ export function evaluateSeedAgainstCriteria(
   }
 
   const flatStructures = Array.from(allStructures.values());
+  const spots = analysis.landmarks?.spots || [];
   const locations: VerifiedLocationItem[] = [];
   const checks: ConditionCheck[] = [];
   const bedrockUnverifiedStructures = criteria.edition === 'bedrock' && criteria.structures.length > 0;
@@ -366,48 +443,103 @@ export function evaluateSeedAgainstCriteria(
   let scoreSum = 0;
   let weightSum = 0;
 
+  // Build candidate pools for structures + biomes so co-location solver can pair them together
+  const structureGroups: CandidatePoint[][] = [];
+  for (let idx = 0; idx < criteria.structures.length; idx++) {
+    const req = criteria.structures[idx];
+    const limit = req.maxDistance ?? criteria.maxDistance;
+    const catEntry = STRUCTURE_CATALOG.find((c) => c.id === req.type);
+    const matches = flatStructures
+      .filter((s) => s.type.toLowerCase() === req.type.toLowerCase() && s.status !== 'terrain_unlikely')
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, 45)
+      .map((s) => {
+        const dir = getDirectionFromSpawn(s.x, s.z, spawn);
+        return {
+          kind: 'structure' as const,
+          reqIndex: idx,
+          name: req.type,
+          labelAr: catEntry?.ar || req.type,
+          x: s.x,
+          z: s.z,
+          dist: s.dist,
+          direction: dir,
+          viability: bedrockUnverifiedStructures ? 'java_only_unverified' : s.status,
+          withinLimit: s.dist <= limit,
+          matchesDir: !req.direction || dir === req.direction,
+        };
+      });
+    structureGroups.push(matches);
+  }
+
+  const biomeGroups: CandidatePoint[][] = [];
+  for (let idx = 0; idx < criteria.biomes.length; idx++) {
+    const bReq = criteria.biomes[idx];
+    const meta = BIOME_CATALOG.find((b) => b.id === bReq);
+    const matches = spots
+      .filter((sp) => {
+        if (bReq === 'cherry_grove') {
+          return sp.category === 'cherry_caldera' || sp.category === 'cherry_grove' || sp.primary_biome.includes('cherry');
+        }
+        return sp.category === bReq || sp.primary_biome === bReq;
+      })
+      .sort((a, b) => a.distance_to_spawn - b.distance_to_spawn)
+      .slice(0, 30)
+      .map((sp) => ({
+        kind: 'biome' as const,
+        reqIndex: idx,
+        name: meta?.en || bReq,
+        labelAr: meta?.ar || sp.name_ar,
+        x: sp.x,
+        y: sp.y,
+        z: sp.z,
+        dist: sp.distance_to_spawn,
+        direction: getDirectionFromSpawn(sp.x, sp.z, spawn),
+        viability: 'biome_verified',
+        withinLimit: sp.distance_to_spawn <= Math.max(criteria.maxDistance, 2500),
+        matchesDir: true,
+      }));
+    biomeGroups.push(matches);
+  }
+
+  const combinedGroups = [...structureGroups, ...biomeGroups];
+  const chosenPoints = criteria.closeTogether
+    ? pickCoLocatedCombination(combinedGroups)
+    : combinedGroups.filter((g) => g.length > 0).map((g) => g.find((p) => p.withinLimit && p.matchesDir) || g[0]);
+
+  const chosenStructures = chosenPoints.filter((p) => p.kind === 'structure');
+  const chosenBiomes = chosenPoints.filter((p) => p.kind === 'biome');
+
   // 1. Structures (30%)
   if (criteria.structures.length > 0) {
     weightSum += 30;
     let metCount = 0;
     let dirDistPassed = 0;
 
-    for (const req of criteria.structures) {
-      const candidates = flatStructures
-        .filter((s) => s.type.toLowerCase() === req.type.toLowerCase() && s.status !== 'terrain_unlikely')
-        .sort((a, b) => a.dist - b.dist);
-
-      if (candidates.length === 0) {
+    for (let idx = 0; idx < criteria.structures.length; idx++) {
+      const req = criteria.structures[idx];
+      const chosen = chosenStructures.find((c) => c.reqIndex === idx);
+      if (!chosen) {
         mandatoryFailed = true;
         continue;
       }
 
-      const limit = req.maxDistance ?? criteria.maxDistance;
-      const matchingAll = candidates.find(
-        (s) => s.dist <= limit && (!req.direction || getDirectionFromSpawn(s.x, s.z, spawn) === req.direction)
-      );
-      const chosen = matchingAll || candidates[0];
-      const dir = getDirectionFromSpawn(chosen.x, chosen.z, spawn);
-      const withinDist = chosen.dist <= limit;
-      const matchesDir = !req.direction || dir === req.direction;
-      const ok = !bedrockUnverifiedStructures && withinDist && matchesDir;
-
-      if (req.mandatoryDistance && !withinDist) mandatoryFailed = true;
-      if (req.direction && !matchesDir) mandatoryFailed = true;
+      const ok = !bedrockUnverifiedStructures && chosen.withinLimit && chosen.matchesDir;
+      if (req.mandatoryDistance && !chosen.withinLimit) mandatoryFailed = true;
+      if (req.direction && !chosen.matchesDir) mandatoryFailed = true;
 
       metCount += 1;
-      if (withinDist && matchesDir) dirDistPassed += 1;
+      if (chosen.withinLimit && chosen.matchesDir) dirDistPassed += 1;
 
-      const catEntry = STRUCTURE_CATALOG.find((c) => c.id === req.type);
       locations.push({
         kind: 'structure',
-        name: req.type,
-        labelAr: catEntry?.ar || req.type,
+        name: chosen.name,
+        labelAr: chosen.labelAr,
         x: chosen.x,
         z: chosen.z,
         distanceToSpawn: Math.round(chosen.dist),
-        direction: dir,
-        viability: bedrockUnverifiedStructures ? 'java_only_unverified' : chosen.status,
+        direction: chosen.direction,
+        viability: chosen.viability,
         satisfied: ok,
       });
     }
@@ -451,29 +583,22 @@ export function evaluateSeedAgainstCriteria(
   if (criteria.biomes.length > 0) {
     weightSum += 20;
     let biomeMet = 0;
-    const spots = analysis.landmarks?.spots || [];
 
-    for (const bReq of criteria.biomes) {
-      const matchSpot = spots.find((sp) => {
-        if (bReq === 'cherry_grove') {
-          return sp.category === 'cherry_caldera' || sp.category === 'cherry_grove' || sp.primary_biome.includes('cherry');
-        }
-        return sp.category === bReq || sp.primary_biome === bReq;
-      });
-      if (matchSpot) {
+    for (let idx = 0; idx < criteria.biomes.length; idx++) {
+      const chosen = chosenBiomes.find((c) => c.reqIndex === idx);
+      if (chosen) {
         biomeMet += 1;
-        const meta = BIOME_CATALOG.find((b) => b.id === bReq);
         locations.push({
           kind: 'biome',
-          name: meta?.en || bReq,
-          labelAr: meta?.ar || matchSpot.name_ar,
-          x: matchSpot.x,
-          y: matchSpot.y,
-          z: matchSpot.z,
-          distanceToSpawn: Math.round(matchSpot.distance_to_spawn),
-          direction: getDirectionFromSpawn(matchSpot.x, matchSpot.z, spawn),
-          viability: 'biome_verified',
-          satisfied: matchSpot.distance_to_spawn <= Math.max(criteria.maxDistance, 2500),
+          name: chosen.name,
+          labelAr: chosen.labelAr,
+          x: chosen.x,
+          y: chosen.y,
+          z: chosen.z,
+          distanceToSpawn: Math.round(chosen.dist),
+          direction: chosen.direction,
+          viability: chosen.viability,
+          satisfied: chosen.withinLimit,
         });
       } else {
         mandatoryFailed = true;
@@ -511,12 +636,40 @@ export function evaluateSeedAgainstCriteria(
     });
   }
 
-  // 5. Additional Preferences (10%) — Proximity combo or anomaly
+  // Compute pairwise span & cluster center across all chosen locations
+  let clusterSpanMeters: number | undefined;
+  let clusterCenter: { x: number; z: number } | undefined;
+  let coLocated: boolean | undefined;
+
+  if (locations.length >= 2) {
+    let maxPair = 0;
+    for (let i = 0; i < locations.length; i++) {
+      for (let j = i + 1; j < locations.length; j++) {
+        const d = Math.hypot(locations[i].x - locations[j].x, locations[i].z - locations[j].z);
+        if (d > maxPair) maxPair = d;
+      }
+    }
+    clusterSpanMeters = Math.round(maxPair);
+    clusterCenter = {
+      x: Math.round(locations.reduce((s, l) => s + l.x, 0) / locations.length),
+      z: Math.round(locations.reduce((s, l) => s + l.z, 0) / locations.length),
+    };
+  } else if (locations.length === 1) {
+    clusterSpanMeters = 0;
+    clusterCenter = { x: locations[0].x, z: locations[0].z };
+    coLocated = true;
+  }
+
+  // 5. Additional Preferences (10%) — Strict co-location ("right next to each other") or anomaly
   if (criteria.closeTogether || criteria.wantsAnomaly || criteria.unsupportedMentions.length > 0) {
     weightSum += 10;
     let addPassed = false;
+    let addPartial = false;
     let detailAr = '';
     let detailEn = '';
+    // "Right next to each other" in Minecraft ≈ <= 280m (~17 chunks). 281–550m is moderately close, >550m is spread out.
+    const tightLimit = 280;
+    const moderateLimit = 550;
 
     if (criteria.wantsAnomaly) {
       addPassed = (analysis.anomalies?.items?.length || 0) > 0;
@@ -528,25 +681,37 @@ export function evaluateSeedAgainstCriteria(
       mandatoryFailed = true;
       detailAr = `غير مدعوم للتحقق: ${criteria.unsupportedMentions.join('، ')}`;
       detailEn = `Unverified capability: ${criteria.unsupportedMentions.join(', ')}`;
-    } else if (locations.length >= 2) {
-      const xs = locations.map((l) => l.x);
-      const zs = locations.map((l) => l.z);
-      const span = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
-      addPassed = span <= criteria.maxDistance;
-      detailAr = `انتشار العناصر المطلوبة: ${Math.round(span)}m`;
-      detailEn = `Combined target span: ${Math.round(span)}m`;
+    } else if (locations.length >= 2 && clusterSpanMeters !== undefined) {
+      coLocated = clusterSpanMeters <= tightLimit;
+      addPassed = coLocated;
+      addPartial = !coLocated && clusterSpanMeters <= moderateLimit;
+      if (!coLocated) {
+        // Prevent 100% Exact Match when targets are > 280m apart and user asked for one area
+        mandatoryFailed = true;
+      }
+      detailAr = coLocated
+        ? `جنب بعض فعلاً في مكان واحد (أقصى مسافة ${clusterSpanMeters}m)`
+        : addPartial
+          ? `متقاربة نسبياً (${clusterSpanMeters}m — ليست ملاصقة تماماً ≤ ${tightLimit}m)`
+          : `متباعدة (${clusterSpanMeters}m بينها، المطلوب ≤ ${tightLimit}m)`;
+      detailEn = coLocated
+        ? `Right next to each other (max ${clusterSpanMeters}m apart)`
+        : addPartial
+          ? `Moderately close (${clusterSpanMeters}m — not right next to each other ≤ ${tightLimit}m)`
+          : `Spread across ${clusterSpanMeters}m (target ≤ ${tightLimit}m)`;
     } else {
       addPassed = (analysis.clusters?.length || 0) > 0;
       detailAr = addPassed ? `${analysis.clusters.length} تجمعات استراتيجية في العالم` : 'عالم طبيعي بدون تجمعات كثيفة';
       detailEn = addPassed ? `${analysis.clusters.length} strategic clusters found` : 'Sparse clusters';
     }
 
-    scoreSum += addPassed ? 10 : 0;
+    scoreSum += addPassed ? 10 : addPartial ? 5 : 0;
     checks.push({
-      labelAr: 'تفضيلات إضافية وتقارب',
-      labelEn: 'Additional Preferences',
+      labelAr: 'التجمع في مكان واحد',
+      labelEn: 'Co-location (Next to Each Other)',
       weight: 10,
       passed: addPassed,
+      partial: addPartial,
       verified: criteria.unsupportedMentions.length === 0,
       detailAr,
       detailEn,
@@ -564,13 +729,22 @@ export function evaluateSeedAgainstCriteria(
   }
 
   const satisfiedList = locations.filter((l) => l.satisfied).map((l) => l.labelAr);
+  const coLocSuffixAr =
+    coLocated && clusterSpanMeters !== undefined && locations.length >= 2
+      ? ` — مجتمعة في مكان واحد (نطاق ${clusterSpanMeters}m)`
+      : '';
+  const coLocSuffixEn =
+    coLocated && clusterSpanMeters !== undefined && locations.length >= 2
+      ? ` — co-located within ${clusterSpanMeters}m`
+      : '';
+
   const explanationAr =
     satisfiedList.length > 0
-      ? `تحقّق فعلياً: ${satisfiedList.join(' + ')} (بدرجة تطابق ${matchPercent}%).`
+      ? `تحقّق فعلياً: ${satisfiedList.join(' + ')}${coLocSuffixAr} (${matchPercent}%).`
       : `تطابق جزئي بنسبة ${matchPercent}% — راجع تفاصيل الشروط أدناه.`;
   const explanationEn =
     locations.filter((l) => l.satisfied).length > 0
-      ? `Verified in-engine: ${locations.filter((l) => l.satisfied).map((l) => l.name).join(' + ')} (${matchPercent}% match).`
+      ? `Verified in-engine: ${locations.filter((l) => l.satisfied).map((l) => l.name).join(' + ')}${coLocSuffixEn} (${matchPercent}%).`
       : `Partial match (${matchPercent}%) — see verification checklist below.`;
 
   return {
@@ -581,6 +755,9 @@ export function evaluateSeedAgainstCriteria(
     matchPercent,
     spawn,
     locations,
+    clusterSpanMeters,
+    clusterCenter,
+    coLocated,
     checks,
     explanationAr,
     explanationEn,
@@ -601,6 +778,7 @@ const REFERENCE_SEEDS = [
   '100001081160328852',
   '5385',
   '107038380838084',
+  '1063292329569040459',
 ];
 
 export async function executeSmartSeedSearch(
@@ -628,18 +806,22 @@ export async function executeSmartSeedSearch(
     version: criteria.version,
   };
 
-  try {
-    const fastMatch = await findDreamSeed(wishlistQuery);
-    if (fastMatch?.seed) pushUnique(fastMatch.seed);
-  } catch {
-    // Non-blocking: proceed with verified pool + fallback seeds
+  // Run up to 3 fast C/WASM dream-seed scans to increase odds of tight co-location
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (signal?.aborted) break;
+    try {
+      const fastMatch = await findDreamSeed(wishlistQuery);
+      if (fastMatch?.seed) pushUnique(fastMatch.seed);
+    } catch {
+      // Non-blocking: proceed with verified pool + fallback seeds
+    }
   }
 
   for (const item of communitySeedsData) pushUnique(item.seed);
   for (const s of Object.values(VERIFIED_FALLBACK_SEEDS)) pushUnique(s);
   for (const s of REFERENCE_SEEDS) pushUnique(s);
 
-  const maxToAnalyze = Math.min(candidatePool.length, 14);
+  const maxToAnalyze = Math.min(candidatePool.length, 18);
   const evaluated: SmartSearchCandidateResult[] = [];
   let exactCount = 0;
 
@@ -654,7 +836,7 @@ export async function executeSmartSeedSearch(
         evaluated.push(scored);
         if (scored.matchTier === 'Exact Match') exactCount++;
       }
-      if (exactCount >= 3 && i >= 5) break;
+      if (exactCount >= 2 && i >= 6) break;
     } catch {
       // Skip failing candidate cleanly
     }
@@ -663,7 +845,11 @@ export async function executeSmartSeedSearch(
   evaluated.sort((a, b) => {
     const tierOrder = { 'Exact Match': 3, 'Strong Match': 2, 'Partial Match': 1 };
     const td = tierOrder[b.matchTier] - tierOrder[a.matchTier];
-    return td !== 0 ? td : b.matchPercent - a.matchPercent;
+    if (td !== 0) return td;
+    const pd = b.matchPercent - a.matchPercent;
+    if (pd !== 0) return pd;
+    // Prefer tightest co-location (smallest span between targets)
+    return (a.clusterSpanMeters ?? Infinity) - (b.clusterSpanMeters ?? Infinity);
   });
 
   return {

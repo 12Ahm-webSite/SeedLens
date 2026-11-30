@@ -3,7 +3,12 @@ import type { NextRequest } from 'next/server';
 
 const SUPPORTED_LOCALES = ['ar', 'en'] as const;
 type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
-const DEFAULT_LOCALE: SupportedLocale = 'ar';
+
+function detectLocaleFromHeader(acceptLang: string): SupportedLocale {
+  // Primary language in Accept-Language: Arabic -> 'ar', anything else -> 'en'
+  const primary = acceptLang.split(',')[0]?.trim().toLowerCase() || '';
+  return primary === 'ar' || primary.startsWith('ar-') ? 'ar' : 'en';
+}
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -25,15 +30,12 @@ export function middleware(request: NextRequest) {
 
   // 2. Resolve preferred locale from cookie or Accept-Language header
   const cookieLocale = request.cookies.get('seedlens_locale')?.value;
-  let preferredLocale: SupportedLocale = DEFAULT_LOCALE;
+  let preferredLocale: SupportedLocale;
 
   if (cookieLocale === 'en' || cookieLocale === 'ar') {
     preferredLocale = cookieLocale;
   } else {
-    const acceptLang = request.headers.get('accept-language') || '';
-    if (acceptLang.toLowerCase().includes('en') && !acceptLang.toLowerCase().includes('ar')) {
-      preferredLocale = 'en';
-    }
+    preferredLocale = detectLocaleFromHeader(request.headers.get('accept-language') || '');
   }
 
   // 3. Handle root path "/" -> redirect to preferred locale subpath
@@ -67,9 +69,9 @@ export function middleware(request: NextRequest) {
     });
   }
 
-  // 6. Unknown prefix fallback (e.g. /fr, /de) -> redirect to default locale
+  // 6. Unknown prefix fallback (e.g. /fr, /de) -> redirect to preferred locale
   const url = request.nextUrl.clone();
-  url.pathname = `/${DEFAULT_LOCALE}${pathname}`;
+  url.pathname = `/${preferredLocale}${pathname}`;
   return NextResponse.redirect(url, 307);
 }
 

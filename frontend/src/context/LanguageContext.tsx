@@ -22,7 +22,6 @@ export function LanguageProvider({
   children: React.ReactNode;
   initialLocale?: Locale;
 }) {
-  // Arabic is the default language
   const [locale, setLocaleState] = useState<Locale>(() => {
     if (initialLocale === 'ar' || initialLocale === 'en') {
       return initialLocale;
@@ -32,8 +31,10 @@ export function LanguageProvider({
       if (saved === 'ar' || saved === 'en') {
         return saved;
       }
+      const navLang = (navigator.languages?.[0] || navigator.language || '').toLowerCase();
+      return navLang === 'ar' || navLang.startsWith('ar-') ? 'ar' : 'en';
     }
-    return 'ar';
+    return 'en';
   });
 
   useEffect(() => {

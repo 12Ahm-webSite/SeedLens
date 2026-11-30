@@ -1,21 +1,21 @@
 {
-  "total_visits": 107,
+  "total_visits": 120,
   "unique_visitors": 2,
   "visitor_hashes": {
     "usr_ic79ls2vmvnnuryb": "2026-10-25T10:04:11.675Z",
     "usr_1o7bdbz2mwj830za": "2026-11-16T12:11:20.383Z"
   },
-  "seeds_analyzed": 45,
-  "seeds_found": 101,
+  "seeds_analyzed": 135,
+  "seeds_found": 113,
   "editions": {
-    "java": 148,
+    "java": 251,
     "bedrock": 4
   },
   "versions": {
-    "26.3": 58,
+    "26.3": 148,
     "1.21.1": 5,
     "1.18.2": 4,
-    "1.21.4": 77,
+    "1.21.4": 89,
     "1.20.6": 2
   },
   "daily_activity": {
@@ -58,254 +58,365 @@
       "visits": 22,
       "analyses": 2,
       "finds": 0
+    },
+    "2026-11-29": {
+      "visits": 7,
+      "analyses": 41,
+      "finds": 4
+    },
+    "2026-11-30": {
+      "visits": 6,
+      "analyses": 49,
+      "finds": 8
     }
   },
   "recent_events": [
     {
-      "id": "evt-1795870983561-hbtl",
-      "timestamp": "2026-11-28T13:03:03.561Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795870983552-ceho",
-      "timestamp": "2026-11-28T13:03:03.552Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868216843-rz6i",
-      "timestamp": "2026-11-28T12:16:56.843Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868216834-s6my",
-      "timestamp": "2026-11-28T12:16:56.834Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868182228-66vd",
-      "timestamp": "2026-11-28T12:16:22.228Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868182224-v0tf",
-      "timestamp": "2026-11-28T12:16:22.224Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868181291-p2lm",
-      "timestamp": "2026-11-28T12:16:21.291Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868181287-vdxm",
-      "timestamp": "2026-11-28T12:16:21.287Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868180980-615o",
-      "timestamp": "2026-11-28T12:16:20.980Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868180972-jknf",
-      "timestamp": "2026-11-28T12:16:20.972Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868145132-ctbn",
-      "timestamp": "2026-11-28T12:15:45.132Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868145127-0dc1",
-      "timestamp": "2026-11-28T12:15:45.127Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868129473-xn3l",
-      "timestamp": "2026-11-28T12:15:29.473Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868129427-627z",
-      "timestamp": "2026-11-28T12:15:29.427Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868129064-d92z",
-      "timestamp": "2026-11-28T12:15:29.064Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795868129051-d2rw",
-      "timestamp": "2026-11-28T12:15:29.051Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795867902903-pyxc",
-      "timestamp": "2026-11-28T12:11:42.903Z",
+      "id": "evt-1796030331829-1qs3",
+      "timestamp": "2026-11-30T09:18:51.829Z",
       "type": "analyze",
-      "details": "Analyzed seed 123456789",
+      "details": "فحص بذرة 2026",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 946
+    },
+    {
+      "id": "evt-1796030330882-e112",
+      "timestamp": "2026-11-30T09:18:50.882Z",
+      "type": "analyze",
+      "details": "فحص بذرة 2026202620262026...",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 800
+    },
+    {
+      "id": "evt-1796030330080-1b9c",
+      "timestamp": "2026-11-30T09:18:50.080Z",
+      "type": "analyze",
+      "details": "فحص بذرة 1844674407370955...",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 1051
+    },
+    {
+      "id": "evt-1796030329032-poto",
+      "timestamp": "2026-11-30T09:18:49.032Z",
+      "type": "analyze",
+      "details": "فحص بذرة -146769275055310...",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 896
+    },
+    {
+      "id": "evt-1796030328132-4tro",
+      "timestamp": "2026-11-30T09:18:48.132Z",
+      "type": "analyze",
+      "details": "فحص بذرة 123456789",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 970
+    },
+    {
+      "id": "evt-1796030327162-c8jk",
+      "timestamp": "2026-11-30T09:18:47.162Z",
+      "type": "analyze",
+      "details": "فحص بذرة 7392081746359204...",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 994
+    },
+    {
+      "id": "evt-1796030326168-1i24",
+      "timestamp": "2026-11-30T09:18:46.168Z",
+      "type": "analyze",
+      "details": "فحص بذرة 219200370613",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 993
+    },
+    {
+      "id": "evt-1796030325175-pnzo",
+      "timestamp": "2026-11-30T09:18:45.175Z",
+      "type": "analyze",
+      "details": "فحص بذرة 701109575519",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 984
+    },
+    {
+      "id": "evt-1796030324188-ltic",
+      "timestamp": "2026-11-30T09:18:44.188Z",
+      "type": "analyze",
+      "details": "فحص بذرة 952727011598",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 1197
+    },
+    {
+      "id": "evt-1796030321727-bbc9",
+      "timestamp": "2026-11-30T09:18:41.727Z",
+      "type": "find",
+      "details": "بحث عكسي [aesthetic_creator] ← 219200370613",
       "version": "1.21.4",
       "edition": "java",
-      "latency_ms": 636
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 302
     },
     {
-      "id": "evt-1795867866070-kh2d",
-      "timestamp": "2026-11-28T12:11:06.070Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
+      "id": "evt-1796030321424-nbg2",
+      "timestamp": "2026-11-30T09:18:41.424Z",
+      "type": "find",
+      "details": "بحث عكسي [aesthetic_creator] ← 701109575519",
+      "version": "1.21.4",
       "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 304
+    },
+    {
+      "id": "evt-1796030321117-1tts",
+      "timestamp": "2026-11-30T09:18:41.117Z",
+      "type": "find",
+      "details": "بحث عكسي [aesthetic_creator] ← 952727011598",
+      "version": "1.21.4",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 368
+    },
+    {
+      "id": "evt-1796030315643-wsm3",
+      "timestamp": "2026-11-30T09:18:35.643Z",
+      "type": "visit",
+      "details": "دخول زائر للمنصة",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "source": "Direct",
+      "is_bot": false,
       "latency_ms": 1
     },
     {
-      "id": "evt-1795867866061-7bht",
-      "timestamp": "2026-11-28T12:11:06.061Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795867845978-zcz3",
-      "timestamp": "2026-11-28T12:10:45.978Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795867845973-y603",
-      "timestamp": "2026-11-28T12:10:45.973Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795867716360-e6pf",
-      "timestamp": "2026-11-28T12:08:36.360Z",
+      "id": "evt-1796030099061-0cgm",
+      "timestamp": "2026-11-30T09:14:59.061Z",
       "type": "analyze",
-      "details": "Analyzed seed -684034979980144...",
+      "details": "فحص بذرة 2680619047240067...",
       "version": "26.3",
       "edition": "java",
-      "latency_ms": 510
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 821
     },
     {
-      "id": "evt-1795867710149-far4",
-      "timestamp": "2026-11-28T12:08:30.149Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795867710144-mdck",
-      "timestamp": "2026-11-28T12:08:30.144Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795785383420-qeoc",
-      "timestamp": "2026-11-27T13:16:23.420Z",
+      "id": "evt-1796030098239-c2pl",
+      "timestamp": "2026-11-30T09:14:58.239Z",
       "type": "analyze",
-      "details": "Analyzed seed 8743397754459942...",
+      "details": "فحص بذرة 1000010811603288...",
       "version": "26.3",
       "edition": "java",
-      "latency_ms": 851
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 889
     },
     {
-      "id": "evt-1795785360232-01xk",
-      "timestamp": "2026-11-27T13:16:00.232Z",
+      "id": "evt-1796030097349-zpwu",
+      "timestamp": "2026-11-30T09:14:57.349Z",
       "type": "analyze",
-      "details": "Analyzed seed 2680619047240067...",
+      "details": "فحص بذرة 3157904808983429...",
       "version": "26.3",
       "edition": "java",
-      "latency_ms": 811
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 1083
     },
     {
-      "id": "evt-1795785355437-edwa",
-      "timestamp": "2026-11-27T13:15:55.437Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795785355429-adja",
-      "timestamp": "2026-11-27T13:15:55.429Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
-      "edition": "java",
-      "latency_ms": 1
-    },
-    {
-      "id": "evt-1795784584247-q62g",
-      "timestamp": "2026-11-27T13:03:04.247Z",
+      "id": "evt-1796030096265-ec6h",
+      "timestamp": "2026-11-30T09:14:56.265Z",
       "type": "analyze",
-      "details": "Analyzed seed 2680619047240067...",
+      "details": "فحص بذرة 8888814578143569...",
       "version": "26.3",
       "edition": "java",
-      "latency_ms": 803
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 948
     },
     {
-      "id": "evt-1795784455071-kion",
-      "timestamp": "2026-11-27T13:00:55.071Z",
-      "type": "visit",
-      "details": "User loaded SeedLens main app",
+      "id": "evt-1796030095316-sjfg",
+      "timestamp": "2026-11-30T09:14:55.316Z",
+      "type": "analyze",
+      "details": "فحص بذرة 6942007068085907...",
+      "version": "26.3",
       "edition": "java",
-      "latency_ms": 1
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 858
+    },
+    {
+      "id": "evt-1796030094458-6607",
+      "timestamp": "2026-11-30T09:14:54.458Z",
+      "type": "analyze",
+      "details": "فحص بذرة 416665323",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 966
+    },
+    {
+      "id": "evt-1796030093490-alvk",
+      "timestamp": "2026-11-30T09:14:53.490Z",
+      "type": "analyze",
+      "details": "فحص بذرة 1643112",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 975
+    },
+    {
+      "id": "evt-1796030092514-vvs8",
+      "timestamp": "2026-11-30T09:14:52.514Z",
+      "type": "analyze",
+      "details": "فحص بذرة 7593177223396",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 966
+    },
+    {
+      "id": "evt-1796030091549-byjv",
+      "timestamp": "2026-11-30T09:14:51.549Z",
+      "type": "analyze",
+      "details": "فحص بذرة 107038380838084",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 1138
+    },
+    {
+      "id": "evt-1796030090410-aln1",
+      "timestamp": "2026-11-30T09:14:50.410Z",
+      "type": "analyze",
+      "details": "فحص بذرة 2026",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 916
+    },
+    {
+      "id": "evt-1796030089492-zemk",
+      "timestamp": "2026-11-30T09:14:49.492Z",
+      "type": "analyze",
+      "details": "فحص بذرة 2026202620262026...",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 747
+    },
+    {
+      "id": "evt-1796030088741-o56k",
+      "timestamp": "2026-11-30T09:14:48.741Z",
+      "type": "analyze",
+      "details": "فحص بذرة 1844674407370955...",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 981
+    },
+    {
+      "id": "evt-1796030087759-nnvy",
+      "timestamp": "2026-11-30T09:14:47.759Z",
+      "type": "analyze",
+      "details": "فحص بذرة -146769275055310...",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 789
+    },
+    {
+      "id": "evt-1796030086968-5g2d",
+      "timestamp": "2026-11-30T09:14:46.968Z",
+      "type": "analyze",
+      "details": "فحص بذرة 123456789",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 972
+    },
+    {
+      "id": "evt-1796030085998-2zkg",
+      "timestamp": "2026-11-30T09:14:45.998Z",
+      "type": "analyze",
+      "details": "فحص بذرة 7392081746359204...",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 951
+    },
+    {
+      "id": "evt-1796030085046-wv4s",
+      "timestamp": "2026-11-30T09:14:45.046Z",
+      "type": "analyze",
+      "details": "فحص بذرة 875897719698",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 918
+    },
+    {
+      "id": "evt-1796030084126-65xl",
+      "timestamp": "2026-11-30T09:14:44.126Z",
+      "type": "analyze",
+      "details": "فحص بذرة 725658764650",
+      "version": "26.3",
+      "edition": "java",
+      "location": "LOCAL · Localhost",
+      "device": "desktop · Chrome",
+      "latency_ms": 936
     }
   ],
-  "last_updated": "2026-11-28T13:03:04.553Z"
+  "last_updated": "2026-11-30T09:18:52.829Z",
+  "human_visits": 13,
+  "countries": {
+    "LOCAL": 13
+  },
+  "cities": {
+    "LOCAL|Localhost": 13
+  },
+  "devices": {
+    "desktop": 13
+  },
+  "sources": {
+    "Direct": 13
+  },
+  "total_latency_ms": 122994,
+  "latency_samples": 102
 }

@@ -1,5 +1,21 @@
-import { redirect } from 'next/navigation';
+'use client';
+
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function RootPage() {
-  redirect('/ar');
+  const router = useRouter();
+
+  useEffect(() => {
+    const saved = localStorage.getItem('seedlens_locale');
+    if (saved === 'ar' || saved === 'en') {
+      router.replace(`/${saved}`);
+      return;
+    }
+    const navLang = (navigator.languages?.[0] || navigator.language || '').toLowerCase();
+    const target = navLang === 'ar' || navLang.startsWith('ar-') ? 'ar' : 'en';
+    router.replace(`/${target}`);
+  }, [router]);
+
+  return null;
 }
