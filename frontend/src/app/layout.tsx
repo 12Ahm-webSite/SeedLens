@@ -13,14 +13,14 @@ export const metadata: Metadata = {
     template: '%s | SeedLens',
   },
   description:
-    'محرك استكشاف التجمعات الهيكلية والعواصم التجارية والمدن القديمة وغرف المحاكمة في ماين كرافت عبر محاكاة تضاريس قطعية وتكافؤ 64-بت للبيدروك والجافا.',
+    'محرك استكشاف التجمعات الهيكلية والعواصم التجارية والمدن القديمة وغرف المحاكمة في ماين كرافت جافا (1.18.2–1.21.4) عبر محاكاة تضاريس قطعية وبذور 64-بت.',
   alternates: {
     canonical: '/',
   },
   openGraph: {
-    title: 'SeedLens — Minecraft Seed Intelligence & Biome Analyzer',
+    title: 'SeedLens — Minecraft Java Seed Intelligence & Biome Analyzer',
     description:
-      'Deterministic Minecraft seed analysis, 3D terrain landmarks, trial chambers discovery, and side-by-side comparison engine.',
+      'Deterministic Minecraft Java Edition seed analysis (1.18.2–1.21.4), 3D terrain landmarks, trial chambers discovery, and side-by-side comparison engine.',
     url: siteUrl || '/',
     siteName: 'SeedLens',
     locale: 'ar',
@@ -29,9 +29,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'SeedLens — Minecraft Seed Intelligence',
+    title: 'SeedLens — Minecraft Java Seed Intelligence',
     description:
-      'Deterministic Minecraft seed analysis, 3D terrain landmarks, trial chambers discovery, and side-by-side comparison engine.',
+      'Deterministic Minecraft Java Edition seed analysis (1.18.2–1.21.4), 3D terrain landmarks, trial chambers discovery, and side-by-side comparison engine.',
   },
 };
 
@@ -47,19 +47,19 @@ const softwareSchema = {
     priceCurrency: 'USD',
   },
   description:
-    'High-performance Minecraft seed intelligence and GIS analyzer powered by a deterministic C99 biomes engine with 64-bit Bedrock & Java parity.',
-  url: siteUrl || 'https://seedlens.app',
-  softwareVersion: '4.3',
+    'High-performance Minecraft Java Edition seed intelligence and GIS analyzer powered by a deterministic C99/Cubiomes engine with WebAssembly execution.',
+  url: siteUrl || 'https://seedlens.is-cool.dev',
+  softwareVersion: '4.5',
 };
 
 const websiteSchema = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
   name: 'SeedLens',
-  url: siteUrl || 'https://seedlens.app',
+  url: siteUrl || 'https://seedlens.is-cool.dev',
   inLanguage: ['ar', 'en'],
   description:
-    'Minecraft Seed Intelligence, Spatial Clustering, 3D Landmarks & Biome Discovery Engine.',
+    'Minecraft Java Seed Intelligence, Spatial Clustering, 3D Landmarks & Biome Discovery Engine.',
 };
 
 import { cairo, plusJakartaSans, jetbrainsMono } from './fonts';

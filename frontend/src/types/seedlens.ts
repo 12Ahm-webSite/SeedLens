@@ -3,6 +3,9 @@ export interface SearchBounds {
   max_x: number;
   min_z: number;
   max_z: number;
+  boundary_margin?: number;
+  bounded?: boolean;
+  exhaustive?: boolean;
 }
 
 export interface Summary {
@@ -70,6 +73,7 @@ export interface DiscoveredStructure {
 
 export interface DiscoverySummary {
   total_discovered: number;
+  truncated?: boolean;
   by_type: Record<string, number>;
   structures: DiscoveredStructure[];
 }

@@ -8,6 +8,7 @@ import { analyzeSeedWasm, findDreamSeedWasm } from '@/lib/wasmEngine';
 export interface AnalyzeSeedParams {
   seed: string;
   version?: string;
+  edition?: 'java' | 'bedrock';
 }
 
 const isStaticOnly = process.env.NEXT_PUBLIC_STATIC_EXPORT === '1';
@@ -25,11 +26,12 @@ function reportWasmTelemetry(payload: Record<string, unknown>): void {
 export async function analyzeSeed({
   seed,
   version = '1.20.6',
+  edition = 'java',
 }: AnalyzeSeedParams): Promise<AnalyzeSuccessResponse> {
   if (typeof window !== 'undefined') {
     try {
       const t0 = performance.now();
-      const res = await analyzeSeedWasm(seed, version);
+      const res = await analyzeSeedWasm(seed, version, edition);
       reportWasmTelemetry({
         action: 'track_analyze',
         seed: res.seed_string || seed,
@@ -54,6 +56,7 @@ export async function analyzeSeed({
     body: JSON.stringify({
       seed,
       version,
+      edition,
     }),
   });
 

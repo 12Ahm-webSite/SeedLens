@@ -35,6 +35,7 @@ int collect_records_internal(
     }
 
     int record_count = 0;
+    const int scan_limit = SEEDLENS_SEARCH_RADIUS + SEEDLENS_BOUNDARY_MARGIN;
 
     for (int t = 0; t < profile->target_count; t++)
     {
@@ -44,7 +45,7 @@ int collect_records_internal(
             continue;
         }
 
-        int region_range = (SEEDLENS_SEARCH_RADIUS / (config.regionSize * 16)) + 2;
+        int region_range = (scan_limit / (config.regionSize * 16)) + 2;
 
         for (int rz = -region_range; rz <= region_range; rz++)
         {
@@ -56,8 +57,10 @@ int collect_records_internal(
                     continue;
                 }
 
-                if (pos.x < -SEEDLENS_SEARCH_RADIUS || pos.x > SEEDLENS_SEARCH_RADIUS ||
-                    pos.z < -SEEDLENS_SEARCH_RADIUS || pos.z > SEEDLENS_SEARCH_RADIUS)
+                /* Include boundary margin (+500 blocks) so edge clusters within +-5000m
+                   do not lose nearby partner structures just outside the perimeter. */
+                if (pos.x < -scan_limit || pos.x > scan_limit ||
+                    pos.z < -scan_limit || pos.z > scan_limit)
                 {
                     continue;
                 }
@@ -112,9 +115,11 @@ int collect_discovered_structures_internal(
     const VersionProfile *profile,
     Pos spawn_pos,
     SeedLensDiscoveredStructure *out_discovered,
-    int max_discovered
+    int max_discovered,
+    int *truncated_out
 )
 {
+    if (truncated_out) *truncated_out = 0;
     if (!profile || !out_discovered || max_discovered <= 0 || profile->discovered_target_count <= 0)
     {
         return 0;
@@ -161,6 +166,7 @@ int collect_discovered_structures_internal(
 
                 if (count >= max_discovered)
                 {
+                    if (truncated_out) *truncated_out = 1;
                     return count;
                 }
 

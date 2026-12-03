@@ -491,22 +491,22 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
                     {isAr ? 'النسخة (Edition)' : 'Edition'}
                   </label>
                   <div className="flex items-center bg-[#252830] p-0.5 border border-[#444855] shadow-inner">
-                    {(['java', 'bedrock'] as const).map((ed) => (
-                      <button
-                        key={ed}
-                        type="button"
-                        onClick={() => setEdition(ed)}
-                        className={`flex-1 px-2 py-1 font-mc-mono text-[11px] font-bold cursor-pointer ${
-                          edition === ed
-                            ? ed === 'java'
-                              ? 'bg-[#5B8731] text-white shadow-[1px_1px_0_#2A4413]'
-                              : 'bg-[#0284C7] text-white shadow-[1px_1px_0_#075985]'
-                            : 'text-[#94A3B8] hover:text-white'
-                        }`}
-                      >
-                        {ed === 'java' ? '☕ Java' : '🪨 Bedrock'}
-                      </button>
-                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setEdition('java')}
+                      className="flex-1 px-2 py-1 font-mc-mono text-[11px] font-bold cursor-pointer bg-[#5B8731] text-white shadow-[1px_1px_0_#2A4413]"
+                    >
+                      ☕ Java
+                    </button>
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className="flex-1 px-2 py-1 font-mc-mono text-[11px] font-bold text-[#64748B] opacity-55 cursor-not-allowed line-through"
+                      title={isAr ? 'غير مدعوم حالياً: محرك Cubiomes مخصص لإصدار Java فقط' : 'Unsupported: Cubiomes verifies Java Edition only'}
+                    >
+                      🪨 Bedrock ({isAr ? 'غير مدعوم' : 'N/A'})
+                    </button>
                   </div>
                 </div>
 

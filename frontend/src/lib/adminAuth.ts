@@ -1,29 +1,25 @@
-import fs from 'fs';
-import path from 'path';
 import crypto from 'crypto';
 import { isRedisConfigured, redisGet, redisSet } from './redis';
 
 const REDIS_PIN_KEY = 'seedlens:admin_pin';
+export const ADMIN_MIN_PIN_LENGTH = 4;
 
-function getPinFilePath(): string {
-  const possible = [
-    path.join(process.cwd(), 'data/admin_pin.txt'),
-    path.join(process.cwd(), 'frontend/data/admin_pin.txt'),
-  ];
-  for (const p of possible) {
-    if (fs.existsSync(/*turbopackIgnore: true*/ p)) return p;
-  }
-  const target = possible[0];
-  const dir = path.dirname(target);
-  if (!fs.existsSync(/*turbopackIgnore: true*/ dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  return target;
+export interface AdminConfigValidation {
+  configured: boolean;
+  source: 'env' | 'redis' | 'none';
+  error?: string;
 }
 
-// Convert Arabic-Indic numerals (٠-٩) and Eastern Arabic numerals to standard digits (0-9) and trim
+export interface AdminVerifyResult {
+  authenticated: boolean;
+  misconfigured: boolean;
+  source: 'env' | 'redis' | 'none';
+  error?: string;
+}
+
+// Convert Arabic-Indic and Eastern Arabic numerals to ASCII digits (0-9) and trim
 export function normalizePin(input: unknown): string {
-  if (!input) return '';
+  if (input === null || input === undefined) return '';
   const str = String(input).trim();
   return str
     .replace(/[٠۰]/g, '0')
@@ -38,56 +34,134 @@ export function normalizePin(input: unknown): string {
     .replace(/[٩۹]/g, '9');
 }
 
-export async function getAdminPin(): Promise<string> {
-  if (isRedisConfigured()) {
-    const redisPin = await redisGet(REDIS_PIN_KEY);
-    if (redisPin && redisPin.trim()) return redisPin.trim();
-  }
-
-  const filePath = getPinFilePath();
-  try {
-    if (fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
-      const pin = fs.readFileSync(/*turbopackIgnore: true*/ filePath, 'utf-8').trim();
-      if (pin) return pin;
-    }
-  } catch (err) {
-    console.error('Failed to read admin pin:', err);
-  }
-  return process.env.ADMIN_PIN || '1234';
+function constantTimeCompare(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
 }
 
-export async function setAdminPin(newPin: string): Promise<boolean> {
-  const normalized = normalizePin(newPin);
-  if (!normalized || normalized.length < 3) return false;
+async function resolveAuthoritativePin(): Promise<{
+  pin: string | null;
+  source: 'env' | 'redis' | 'none';
+  error?: string;
+}> {
+  // 1. Environment variable is the highest-authority configuration.
+  //    Redis is NEVER allowed to override an explicit ADMIN_PIN env configuration.
+  const rawEnvPin = process.env.ADMIN_PIN;
+  if (rawEnvPin !== undefined && rawEnvPin.trim() !== '') {
+    const normalizedEnv = normalizePin(rawEnvPin);
+    if (normalizedEnv.length < ADMIN_MIN_PIN_LENGTH) {
+      return {
+        pin: null,
+        source: 'env',
+        error: `Invalid server admin PIN configuration (minimum ${ADMIN_MIN_PIN_LENGTH} characters required).`,
+      };
+    }
+    return { pin: normalizedEnv, source: 'env' };
+  }
 
+  // 2. If ADMIN_PIN is absent in env, allow Redis-backed PIN only when configured.
   if (isRedisConfigured()) {
-    const ok = await redisSet(REDIS_PIN_KEY, normalized);
-    if (ok) return true;
+    const redisPin = await redisGet(REDIS_PIN_KEY);
+    if (redisPin && redisPin.trim() !== '') {
+      const normalizedRedis = normalizePin(redisPin);
+      if (normalizedRedis.length >= ADMIN_MIN_PIN_LENGTH) {
+        return { pin: normalizedRedis, source: 'redis' };
+      }
+      return {
+        pin: null,
+        source: 'redis',
+        error: 'Stored Redis admin PIN configuration is invalid.',
+      };
+    }
   }
 
-  const filePath = getPinFilePath();
-  try {
-    fs.writeFileSync(filePath, normalized, 'utf-8');
-    return true;
-  } catch (err) {
-    console.error('Failed to save admin pin:', err);
-    return false;
+  // 3. No hardcoded or file-based fallback: fail closed.
+  return {
+    pin: null,
+    source: 'none',
+    error: 'Admin authentication is not configured on this server (set ADMIN_PIN environment variable).',
+  };
+}
+
+export async function validateAdminAuthConfig(): Promise<AdminConfigValidation> {
+  const resolved = await resolveAuthoritativePin();
+  return {
+    configured: resolved.pin !== null,
+    source: resolved.source,
+    ...(resolved.error ? { error: resolved.error } : {}),
+  };
+}
+
+export async function getAdminPin(): Promise<string | null> {
+  const resolved = await resolveAuthoritativePin();
+  return resolved.pin;
+}
+
+export async function setAdminPin(
+  newPin: string
+): Promise<{ ok: boolean; status?: number; error?: string }> {
+  const normalized = normalizePin(newPin);
+  if (!normalized || normalized.length < ADMIN_MIN_PIN_LENGTH) {
+    return {
+      ok: false,
+      status: 400,
+      error: `PIN must be at least ${ADMIN_MIN_PIN_LENGTH} characters.`,
+    };
   }
+
+  // Never allow runtime changes to silently diverge from authoritative env ADMIN_PIN
+  if (process.env.ADMIN_PIN !== undefined && process.env.ADMIN_PIN.trim() !== '') {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        'ADMIN_PIN is locked via server environment configuration. Rotate ADMIN_PIN directly in your hosting environment variables.',
+    };
+  }
+
+  if (!isRedisConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'Dynamic PIN updates require Redis storage or server ADMIN_PIN environment configuration.',
+    };
+  }
+
+  const ok = await redisSet(REDIS_PIN_KEY, normalized);
+  return ok
+    ? { ok: true }
+    : { ok: false, status: 500, error: 'Failed to persist updated admin PIN in Redis.' };
+}
+
+export async function verifyAdminPinDetailed(candidatePin: unknown): Promise<AdminVerifyResult> {
+  const resolved = await resolveAuthoritativePin();
+  if (!resolved.pin) {
+    return {
+      authenticated: false,
+      misconfigured: true,
+      source: resolved.source,
+      error: resolved.error,
+    };
+  }
+
+  const normalizedCandidate = normalizePin(candidatePin);
+  if (!normalizedCandidate || normalizedCandidate.length < ADMIN_MIN_PIN_LENGTH) {
+    return {
+      authenticated: false,
+      misconfigured: false,
+      source: resolved.source,
+    };
+  }
+
+  return {
+    authenticated: constantTimeCompare(resolved.pin, normalizedCandidate),
+    misconfigured: false,
+    source: resolved.source,
+  };
 }
 
 export async function verifyAdminPin(candidatePin: unknown): Promise<boolean> {
-  const currentPin = await getAdminPin();
-  const normalizedCandidate = normalizePin(candidatePin);
-  if (!normalizedCandidate || normalizedCandidate.length === 0) {
-    return false;
-  }
-
-  const currentBuf = Buffer.from(currentPin, 'utf-8');
-  const candidateBuf = Buffer.from(normalizedCandidate, 'utf-8');
-
-  if (currentBuf.length !== candidateBuf.length) {
-    return false;
-  }
-
-  return crypto.timingSafeEqual(currentBuf, candidateBuf);
+  const res = await verifyAdminPinDetailed(candidatePin);
+  return res.authenticated;
 }

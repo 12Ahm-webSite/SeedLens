@@ -10,6 +10,7 @@ import HowItWorks from '@/components/HowItWorks';
 import CategoriesInfo from '@/components/CategoriesInfo';
 import Footer from '@/components/Footer';
 import { analyzeSeed } from '@/lib/api';
+import { validateVersion } from '@/lib/validation';
 import type { AnalyzeSuccessResponse } from '@/types/seedlens';
 
 type AnalysisStatus = 'idle' | 'loading' | 'success' | 'error';
@@ -17,11 +18,12 @@ type AnalysisStatus = 'idle' | 'loading' | 'success' | 'error';
 export default function LocalizedHome() {
   const [status, setStatus] = useState<AnalysisStatus>('idle');
   const [currentSeed, setCurrentSeed] = useState<string>('');
-  const [selectedVersion, setSelectedVersion] = useState<string>('26.3');
+  const [selectedVersion, setSelectedVersion] = useState<string>('1.21.4');
   const [selectedEdition, setSelectedEdition] = useState<'java' | 'bedrock'>('java');
   const [results, setResults] = useState<AnalyzeSuccessResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const hasTrackedVisitRef = React.useRef(false);
+  const hasHydratedShareUrlRef = React.useRef(false);
 
   // Record authentic visitor session once per page load when running with a backend server
   React.useEffect(() => {
@@ -46,6 +48,21 @@ export default function LocalizedHome() {
       }).catch(() => {});
     } catch {
       // Non-blocking
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Hydrate shared ?seed=...&version=... URL parameters while preserving exact 64-bit string
+  React.useEffect(() => {
+    if (hasHydratedShareUrlRef.current || typeof window === 'undefined') return;
+    hasHydratedShareUrlRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const sharedSeed = params.get('seed');
+    if (sharedSeed && sharedSeed.trim() !== '') {
+      const sharedVerRaw = params.get('version') || '1.21.4';
+      const vCheck = validateVersion(sharedVerRaw);
+      const targetVer = vCheck.valid ? vCheck.version : '1.21.4';
+      handleAnalyze(sharedSeed.trim(), targetVer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

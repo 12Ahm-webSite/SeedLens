@@ -215,7 +215,8 @@ int evaluate_landmark_point(
             spot.y = clamp_score((int)roundf(center_y), 63, 210);
             snprintf(spot.tags[0], sizeof(spot.tags[0]), "cherry_blossom");
             snprintf(spot.tags[1], sizeof(spot.tags[1]), "highland");
-            spot.tag_count = 2;
+            snprintf(spot.tags[2], sizeof(spot.tags[2]), "pink_canopy");
+            spot.tag_count = 3;
             snprintf(spot.description_ar, sizeof(spot.description_ar),
                      "مرتفعات خلابة من بساتين الكرز على تلال مرتفعة (Y=%d)؛ إطلالة طبيعية مبهجة لتأسيس قرية هادئة.",
                      spot.y);
@@ -525,6 +526,16 @@ int evaluate_landmark_point(
         spot.scenic_score = 91;
         spot.building_score = 80;
         spot.y = clamp_score((int)roundf(center_y), 64, 150);
+        for (int a = 0; a < 8; a++)
+        {
+            double rad = (double)a * 45.0 * M_PI / 180.0;
+            int sx = x + (int)(160.0 * cos(rad));
+            int sz = z + (int)(160.0 * sin(rad));
+            float ry = 64.0f;
+            int rb = sample_surface_height_and_biome(g, sx, sz, &ry);
+            const char *s_name = biome2str(profile->mc_enum, rb);
+            if (s_name) add_unique_surrounding_biome(&spot, s_name);
+        }
         snprintf(spot.tags[0], sizeof(spot.tags[0]), "pale_garden");
         snprintf(spot.tags[1], sizeof(spot.tags[1]), "creaking");
         snprintf(spot.tags[2], sizeof(spot.tags[2]), "atmospheric");

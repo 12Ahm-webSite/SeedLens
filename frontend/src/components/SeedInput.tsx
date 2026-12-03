@@ -145,9 +145,7 @@ export default function SeedInput({
             <label className="font-mc-mono text-[11px] text-[#333333] dark:text-[#CBD5E1] font-bold uppercase flex items-center justify-between">
               <span>{t.seedLabel} / {locale === 'ar' ? 'كلمة مفتاحية' : 'Keyphrase'}</span>
               <span className="text-[#5B8731] font-bold">
-                {edition === 'bedrock'
-                  ? (locale === 'ar' ? 'بذرة 64-بت مشتركة (تضاريس وبيومات)' : 'BEDROCK & JAVA TERRAIN PARITY')
-                  : (locale === 'ar' ? 'جاهز لمعالجة 64-بت جافا' : 'JAVA 64-BIT HASH READY')}
+                {locale === 'ar' ? 'محرك Java 64-بت قطعي (Cubiomes)' : 'JAVA 64-BIT DETERMINISTIC'}
               </span>
             </label>
             <div className="relative flex items-center mc-slot px-3 py-2">
@@ -221,14 +219,14 @@ export default function SeedInput({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onEditionChange && onEditionChange('bedrock')}
-                  className={`px-2 py-0.5 font-mc-mono text-[10px] font-bold transition-all cursor-pointer ${edition === 'bedrock'
-                    ? 'bg-[#0284C7] text-white shadow-[1px_1px_0_#075985]'
-                    : 'text-[#94A3B8] hover:text-[#FFFFFF]'
-                    }`}
-                  title={locale === 'ar' ? 'توافق تضاريسي وبيومي مع بذور جافا 1.18+' : 'Macro-terrain & biome parity with 64-bit Java seeds (1.18+)'}
+                  disabled
+                  aria-disabled="true"
+                  className="px-2 py-0.5 font-mc-mono text-[10px] font-bold text-[#64748B] opacity-55 cursor-not-allowed line-through"
+                  title={locale === 'ar'
+                    ? 'غير مدعوم حالياً: المحرك يحسب بذور Java فقط بدقة ولا يدعي حساب هياكل أو نقاط بدء Bedrock.'
+                    : 'Unsupported: SeedLens Cubiomes engine verifies Java Edition only.'}
                 >
-                  🪨 Bedrock
+                  🪨 Bedrock ({locale === 'ar' ? 'غير مدعوم' : 'N/A'})
                 </button>
               </div>
             </div>
@@ -242,9 +240,7 @@ export default function SeedInput({
               >
                 {SUPPORTED_VERSIONS.map((v) => (
                   <option key={v} value={v} className="bg-[#4A4A4A] dark:bg-[#1E2128] text-[#FFFFFF]">
-                    {v === '26.3'
-                      ? `Minecraft ${edition === 'bedrock' ? 'Bedrock / Java' : 'Java'} 26.3 (2026 Drops)`
-                      : `Minecraft ${edition === 'bedrock' ? 'Bedrock / Java' : 'Java'} ${v}`}
+                    {`Minecraft Java ${v}`}
                   </option>
                 ))}
               </select>

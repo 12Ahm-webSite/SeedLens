@@ -30,8 +30,12 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files & secrets (never commit secrets or runtime analytics)
 .env*
+admin_pin.txt
+**/admin_pin.txt
+/data/admin_pin.txt
+/data/analytics.json
 SEO_GEO_PLAN.md
 # vercel
 .vercel

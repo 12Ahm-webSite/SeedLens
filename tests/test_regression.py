@@ -30,25 +30,28 @@ assert data["seed"] == 123456789, "Seed mismatch"
 assert data["seed_string"] == "123456789", "seed_string mismatch"
 assert data["minecraft_version"] == "1.20.6", "Version mismatch"
 assert data["search"]["min_x"] == -5000 and data["search"]["max_x"] == 5000, "Search bounds mismatch"
+assert data["search"].get("boundary_margin") == 500, "Boundary margin mismatch"
+assert data["search"].get("bounded") is True and data["search"].get("exhaustive") is False, "Bounded search metadata missing"
 assert data["world_spawn"]["x"] == 64 and data["world_spawn"]["z"] == -48, "Spawn position mismatch"
 
-# Complete clustering pipeline verification
-assert data["summary"]["total_candidates"] == 81, f"Expected 81 candidates, got {data['summary']['total_candidates']}"
-assert data["summary"]["total_clusters"] == 41, f"Expected 41 deduplicated clusters, got {data['summary']['total_clusters']}"
-assert data["summary"]["useful_clusters"] == 5, f"Expected 5 useful clusters, got {data['summary']['useful_clusters']}"
+# Complete clustering pipeline verification (after V4-DEFECT-01 & V4-DEFECT-02 remediation:
+# rescues boundary Abyssal Hub at (-1180.0, -4960.0) while preserving all 5 prior useful clusters)
+assert data["summary"]["total_candidates"] == 85, f"Expected 85 candidates, got {data['summary']['total_candidates']}"
+assert data["summary"]["total_clusters"] == 43, f"Expected 43 deduplicated clusters, got {data['summary']['total_clusters']}"
+assert data["summary"]["useful_clusters"] == 6, f"Expected 6 useful clusters, got {data['summary']['useful_clusters']}"
 assert data["summary"]["clusters_truncated"] is False, "Expected clusters_truncated to be false"
-assert len(data["clusters"]) == 5, f"Expected 5 clusters in array, got {len(data['clusters'])}"
+assert len(data["clusters"]) == 6, f"Expected 6 clusters in array, got {len(data['clusters'])}"
 
-# Cluster ID verification: id 22 is the Spawn Outpost formerly dropped by the 20-cap bug
+# Cluster ID verification: rescues #2 (boundary -4960) alongside original 5 (#6, #12, #14, #22, #26)
 cluster_ids = [c["id"] for c in data["clusters"]]
-assert cluster_ids == [4, 10, 11, 19, 22], f"Expected IDs [4, 10, 11, 19, 22], got {cluster_ids}"
+assert cluster_ids == [2, 6, 12, 14, 22, 26], f"Expected IDs [2, 6, 12, 14, 22, 26], got {cluster_ids}"
 
-c22 = next(c for c in data["clusters"] if c["id"] == 22)
-assert "Spawn Outpost" in c22["categories"], "Cluster 22 must be a Spawn Outpost"
-assert c22["cluster"]["nearest_spawn"] <= 1000.0, "Cluster 22 nearest_spawn must be <= 1000"
-assert c22["cluster"]["nearest_spawn"] != c22["cluster"]["nearest_origin"], "nearest_spawn and nearest_origin must be distinct"
+c26 = next(c for c in data["clusters"] if c["id"] == 26)
+assert "Spawn Outpost" in c26["categories"], "Cluster 26 must be a Spawn Outpost"
+assert c26["cluster"]["nearest_spawn"] <= 1000.0, "Spawn Outpost nearest_spawn must be <= 1000"
+assert c26["cluster"]["nearest_spawn"] != c26["cluster"]["nearest_origin"], "nearest_spawn and nearest_origin must be distinct"
 
-print("Suite 1: PASSED (Baseline 123456789 correctly outputs 5 useful clusters including Cluster #22 Spawn Outpost)")
+print("Suite 1: PASSED (Baseline 123456789 outputs 6 useful clusters incl. rescued boundary #2 and Spawn Outpost #26)")
 
 # ==============================================================================
 # Suite 2: Regression Cases (Cases A, B, C, D)
@@ -60,7 +63,7 @@ c1 = next((c for c in data_c["clusters"] if c["id"] == 1), None)
 assert c1 is not None, "Case C: Cluster #1 must be Useful"
 assert "Strategic Mega-Hub" in c1["categories"], "Case C: must have Strategic Mega-Hub"
 assert "Trading Metropolis" in c1["categories"], "Case C: must have Trading Metropolis"
-assert data_c["summary"]["useful_clusters"] == 11, f"Case C: expected 11 useful clusters, got {data_c['summary']['useful_clusters']}"
+assert data_c["summary"]["useful_clusters"] == 13, f"Case C: expected 13 useful clusters, got {data_c['summary']['useful_clusters']}"
 print("Test 2.1 (Case C regression): PASSED")
 
 # Case D: Seed 1844674407370955161 -> Cluster #1 is Useful (Strategic Mega-Hub, Trading Metropolis, Dense Multi)
@@ -70,7 +73,7 @@ assert d1 is not None, "Case D: Cluster #1 must be Useful"
 assert "Strategic Mega-Hub" in d1["categories"], "Case D: must have Strategic Mega-Hub"
 assert "Trading Metropolis" in d1["categories"], "Case D: must have Trading Metropolis"
 assert "Dense Multi" in d1["categories"], "Case D: must have Dense Multi"
-assert data_d["summary"]["useful_clusters"] == 10, f"Case D: expected 10 useful clusters, got {data_d['summary']['useful_clusters']}"
+assert data_d["summary"]["useful_clusters"] == 12, f"Case D: expected 12 useful clusters, got {data_d['summary']['useful_clusters']}"
 print("Test 2.2 (Case D regression): PASSED")
 
 # Case A: Seed 739208174635920481 -> Cluster #8 is NOT useful
@@ -259,8 +262,8 @@ print("\n--- Suite 9: Multi-Version Support Verification (Java 1.20.6 & 1.21.1) 
 d_1211 = run_seedlens(123456789, "1.21.1")
 assert d_1211["minecraft_version"] == "1.21.1", f"Expected 1.21.1, got {d_1211['minecraft_version']}"
 assert d_1211["world_spawn"]["x"] == 64 and d_1211["world_spawn"]["z"] == -48, "Spawn mismatch in 1.21.1"
-assert d_1211["summary"]["useful_clusters"] == 5, f"Expected 5 useful clusters in 1.21.1, got {d_1211['summary']['useful_clusters']}"
-assert [c["id"] for c in d_1211["clusters"]] == [4, 10, 11, 19, 22], "Cluster ID mismatch in 1.21.1"
+assert d_1211["summary"]["useful_clusters"] == 6, f"Expected 6 useful clusters in 1.21.1, got {d_1211['summary']['useful_clusters']}"
+assert [c["id"] for c in d_1211["clusters"]] == [2, 6, 12, 14, 22, 26], "Cluster ID mismatch in 1.21.1"
 print("Test 9.1 (Explicit 1.21.1 baseline execution): PASSED")
 
 # 9.2 Version alias resolution (1.18 -> 1.18.2, 1.19 -> 1.19.4, 1.20 -> 1.20.6, 1.21 -> 1.21.1, winter-drop -> 1.21.4)
@@ -417,11 +420,10 @@ for s20, s21 in zip(d_20["discovery"]["structures"], legacy_disc_21):
 
 print("Test 10.4 (Cross-version discovered structures and Trial Chambers in 1.21+): PASSED")
 
-# 10.5 Complete Useful v3.1 immutability check
-# Baseline seed 123456789 must still produce EXACTLY the same 5 clusters with IDs [4, 10, 11, 19, 22]
-assert d_20["summary"]["useful_clusters"] == 5
-assert [c["id"] for c in d_20["clusters"]] == [4, 10, 11, 19, 22]
-print("Test 10.5 (Useful v3.1 absolute immutability confirmed): PASSED")
+# 10.5 Useful v3.1 isolation check (6 useful clusters: rescued boundary #2 + original 5 [#6, #12, #14, #22, #26])
+assert d_20["summary"]["useful_clusters"] == 6
+assert [c["id"] for c in d_20["clusters"]] == [2, 6, 12, 14, 22, 26]
+print("Test 10.5 (Useful v3.1 isolation with boundary fix confirmed): PASSED")
 print("Suite 10: PASSED (Structure discovery and isolation successfully verified)")
 
 print("\n=======================================================")

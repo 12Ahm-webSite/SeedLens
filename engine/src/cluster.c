@@ -127,21 +127,19 @@ static int cluster_better(const Cluster *a, const Cluster *b)
     {
         return a->count > b->count;
     }
-    return a->nearest_spawn < b->nearest_spawn;
+    if (fabs(a->nearest_spawn - b->nearest_spawn) > 1e-6)
+    {
+        return a->nearest_spawn < b->nearest_spawn;
+    }
+    if (fabs(a->max_distance - b->max_distance) > 1e-6)
+    {
+        return a->max_distance < b->max_distance;
+    }
+    return a->center_x < b->center_x;
 }
 
 static int same_cluster(const Cluster *a, const Cluster *b)
 {
-    double center_distance = distance_xy(
-        a->center_x, a->center_z,
-        b->center_x, b->center_z
-    );
-
-    if (center_distance < 250.0)
-    {
-        return 1;
-    }
-
     int intersection = 0;
     for (int i = 0; i < a->count; i++)
     {
@@ -156,6 +154,16 @@ static int same_cluster(const Cluster *a, const Cluster *b)
         }
     }
 
+    /*
+     * Geometric invariant (V4-DEFECT-01 fix):
+     * Disjoint clusters (zero shared structures) are distinct spatial hubs and
+     * must NEVER be merged even when their centroids happen to fall < 250m apart.
+     */
+    if (intersection == 0)
+    {
+        return 0;
+    }
+
     int smaller_count = a->count < b->count ? a->count : b->count;
     if (smaller_count > 0)
     {
@@ -164,6 +172,17 @@ static int same_cluster(const Cluster *a, const Cluster *b)
         {
             return 1;
         }
+    }
+
+    double center_distance = distance_xy(
+        a->center_x, a->center_z,
+        b->center_x, b->center_z
+    );
+
+    /* Merge close partial views only when they share a multi-structure core */
+    if (center_distance < 250.0 && intersection >= 2)
+    {
+        return 1;
     }
 
     return 0;
@@ -186,6 +205,14 @@ int detect_clusters_internal(
 
         if (cluster.count < MIN_CLUSTER_STRUCTURES ||
             cluster.type_count < MIN_CLUSTER_TYPES)
+        {
+            continue;
+        }
+
+        /* Keep clusters whose centroid sits inside the bounded +/-5000 perimeter,
+           while letting members within +SEEDLENS_BOUNDARY_MARGIN participate. */
+        if (cluster.center_x < -SEEDLENS_SEARCH_RADIUS || cluster.center_x > SEEDLENS_SEARCH_RADIUS ||
+            cluster.center_z < -SEEDLENS_SEARCH_RADIUS || cluster.center_z > SEEDLENS_SEARCH_RADIUS)
         {
             continue;
         }

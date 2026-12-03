@@ -15,6 +15,7 @@
 #include "biomes.h"
 
 #define CLUSTER_RADIUS 500.0
+#define SEEDLENS_BOUNDARY_MARGIN 500
 #define MAX_CLUSTER_DIAMETER 800.0
 #define MIN_CLUSTER_STRUCTURES 3
 #define MIN_CLUSTER_TYPES 2
@@ -95,7 +96,8 @@ int collect_discovered_structures_internal(
     const VersionProfile *profile,
     Pos spawn_pos,
     SeedLensDiscoveredStructure *out_discovered,
-    int max_discovered
+    int max_discovered,
+    int *truncated_out
 );
 int detect_clusters_internal(
     StructureRecord *records,

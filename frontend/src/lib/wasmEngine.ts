@@ -7,6 +7,7 @@ import type {
 import {
   resolveWishlistParams,
   validateAndResolveSeed,
+  validateEdition,
   validateVersion,
 } from '@/lib/validation';
 
@@ -29,6 +30,50 @@ declare global {
 }
 
 let wasmPromise: Promise<SeedLensWasmInstance> | null = null;
+let workerInstance: Worker | null = null;
+let nextWorkerReqId = 1;
+const pendingWorkerRequests = new Map<
+  number,
+  { resolve: (rawJson: string) => void; reject: (err: Error) => void }
+>();
+
+function rejectAllPendingWorker(reason: Error): void {
+  for (const [, entry] of pendingWorkerRequests.entries()) {
+    entry.reject(reason);
+  }
+  pendingWorkerRequests.clear();
+}
+
+function getWasmWorker(): Worker | null {
+  if (typeof window === 'undefined' || typeof Worker === 'undefined') {
+    return null;
+  }
+  if (!workerInstance) {
+    try {
+      const worker = new Worker('/wasm/seedlens_worker.js');
+      worker.onmessage = (event: MessageEvent<{ id: number; ok: boolean; rawJson?: string; error?: string }>) => {
+        const msg = event.data;
+        if (!msg || typeof msg.id !== 'number') return;
+        const pending = pendingWorkerRequests.get(msg.id);
+        if (!pending) return;
+        pendingWorkerRequests.delete(msg.id);
+        if (msg.ok && typeof msg.rawJson === 'string') {
+          pending.resolve(msg.rawJson);
+        } else {
+          pending.reject(new Error(msg.error || 'WASM execution failed inside Web Worker.'));
+        }
+      };
+      worker.onerror = () => {
+        workerInstance = null;
+        rejectAllPendingWorker(new Error('WASM Web Worker encountered a fatal error.'));
+      };
+      workerInstance = worker;
+    } catch {
+      return null;
+    }
+  }
+  return workerInstance;
+}
 
 function loadWasmScript(): Promise<void> {
   if (typeof window === 'undefined') {
@@ -56,7 +101,7 @@ function loadWasmScript(): Promise<void> {
   });
 }
 
-async function getWasmEngine(): Promise<SeedLensWasmInstance> {
+async function getMainThreadWasmEngine(): Promise<SeedLensWasmInstance> {
   if (!wasmPromise) {
     wasmPromise = (async () => {
       await loadWasmScript();
@@ -75,18 +120,30 @@ async function getWasmEngine(): Promise<SeedLensWasmInstance> {
   return wasmPromise;
 }
 
-function callAndFreeJson(
-  mod: SeedLensWasmInstance,
-  fn: string,
+async function callWasmJson(
+  fn: 'wasm_analyze' | 'wasm_find',
   argTypes: string[],
   args: unknown[]
-): unknown {
-  const ptr = mod.ccall(fn, 'number', argTypes, args);
-  if (!ptr) {
-    throw new Error(`WASM call ${fn} returned null pointer.`);
+): Promise<unknown> {
+  const worker = getWasmWorker();
+  let raw: string;
+
+  if (worker) {
+    raw = await new Promise<string>((resolve, reject) => {
+      const id = nextWorkerReqId++;
+      pendingWorkerRequests.set(id, { resolve, reject });
+      worker.postMessage({ id, fn, argTypes, args });
+    });
+  } else {
+    const mod = await getMainThreadWasmEngine();
+    const ptr = mod.ccall(fn, 'number', argTypes, args);
+    if (!ptr) {
+      throw new Error(`WASM call ${fn} returned null pointer.`);
+    }
+    raw = mod.UTF8ToString(ptr);
+    mod.ccall('wasm_free', null, ['number'], [ptr]);
   }
-  const raw = mod.UTF8ToString(ptr);
-  mod.ccall('wasm_free', null, ['number'], [ptr]);
+
   const parsed = JSON.parse(raw) as { error?: string };
   if (parsed?.error) {
     throw new Error(parsed.error);
@@ -96,8 +153,14 @@ function callAndFreeJson(
 
 export async function analyzeSeedWasm(
   seedInput: string,
-  versionInput = '1.20.6'
+  versionInput = '1.20.6',
+  editionInput: unknown = 'java'
 ): Promise<AnalyzeSuccessResponse> {
+  const editionValidation = validateEdition(editionInput);
+  if (!editionValidation.valid) {
+    throw new Error(editionValidation.error || 'Unsupported Minecraft edition.');
+  }
+
   const seedValidation = validateAndResolveSeed(seedInput);
   if (!seedValidation.valid || !seedValidation.seedString) {
     throw new Error(seedValidation.error || 'Invalid seed format.');
@@ -108,13 +171,11 @@ export async function analyzeSeedWasm(
     throw new Error(versionValidation.error || 'Unsupported Minecraft version.');
   }
 
-  const mod = await getWasmEngine();
-  const parsed = callAndFreeJson(
-    mod,
+  const parsed = (await callWasmJson(
     'wasm_analyze',
     ['string', 'string'],
     [seedValidation.seedString, versionValidation.version]
-  ) as SeedLensResult;
+  )) as SeedLensResult;
 
   return {
     ...parsed,
@@ -129,7 +190,6 @@ export async function findDreamSeedWasm(
 ): Promise<WishlistMatchResult> {
   const t0 = performance.now();
   const params = resolveWishlistParams(query);
-  const mod = await getWasmEngine();
 
   const argTypes = [
     'string',
@@ -148,7 +208,7 @@ export async function findDreamSeedWasm(
   let result: WishlistMatchResult | null = null;
 
   try {
-    result = callAndFreeJson(mod, 'wasm_find', argTypes, [
+    result = (await callWasmJson('wasm_find', argTypes, [
       params.version,
       params.preset,
       params.landmarkType,
@@ -159,10 +219,9 @@ export async function findDreamSeedWasm(
       params.maxDistance,
       randomStart,
       5000,
-    ]) as WishlistMatchResult;
+    ])) as WishlistMatchResult;
   } catch {
-    // Fallback to verified showcase seed if random scan missed strict multi-constraint target
-    result = callAndFreeJson(mod, 'wasm_find', argTypes, [
+    result = (await callWasmJson('wasm_find', argTypes, [
       params.version,
       '',
       params.landmarkType,
@@ -173,9 +232,10 @@ export async function findDreamSeedWasm(
       Math.max(params.maxDistance, 2500),
       params.fallbackSeed,
       150,
-    ]) as WishlistMatchResult;
+    ])) as WishlistMatchResult;
   }
 
+  result.seed = String(result.seed ?? '');
   result.searchTimeMs = Math.round(performance.now() - t0);
   return result;
 }

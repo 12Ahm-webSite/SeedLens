@@ -29,6 +29,7 @@ int seedlens_analyze(
     result->search.max_x = SEEDLENS_SEARCH_RADIUS;
     result->search.min_z = -SEEDLENS_SEARCH_RADIUS;
     result->search.max_z = SEEDLENS_SEARCH_RADIUS;
+    result->search.boundary_margin = SEEDLENS_BOUNDARY_MARGIN;
 
     /* Collect records */
     Pos spawn_pos = {0, 0};
@@ -147,7 +148,8 @@ int seedlens_analyze(
         profile,
         spawn_pos,
         result->discovered_structures,
-        SEEDLENS_MAX_DISCOVERED_STRUCTURES
+        SEEDLENS_MAX_DISCOVERED_STRUCTURES,
+        &result->discovery_summary.truncated
     );
 
     result->discovery_summary.total_discovered = result->discovered_count;

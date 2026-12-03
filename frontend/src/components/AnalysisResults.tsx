@@ -33,6 +33,7 @@ import {
 import WaypointsModal from '@/components/WaypointsModal';
 import PostcardModal from '@/components/PostcardModal';
 import { isBookmarked, saveBookmark, removeBookmark } from '@/lib/bookmarks';
+import { resolveCanonicalSeedString } from '@/lib/validation';
 import communitySeedsData from '@/data/community_seeds.json';
 
 interface AnalysisResultsProps {
@@ -61,7 +62,8 @@ export default function AnalysisResults({
   const [selectedClusterId, setSelectedClusterId] = useState<number | null>(null);
   const [selectedLandmarkId, setSelectedLandmarkId] = useState<number | null>(null);
 
-  const { seed, minecraft_version, summary, clusters, search, discovery, landmarks, anomalies } = data;
+  const { minecraft_version, summary, clusters, search, discovery, landmarks, anomalies } = data;
+  const canonicalSeed = resolveCanonicalSeedString(data);
 
   const getPreferredDefaultTab = (): 'clusters' | 'landmarks' | 'all' => {
     if (clusters.length === 0) return 'landmarks';
@@ -86,22 +88,22 @@ export default function AnalysisResults({
   const [copiedHighlightTp, setCopiedHighlightTp] = useState<string | null>(null);
 
   React.useEffect(() => {
-    setBookmarked(isBookmarked(String(seed)));
+    setBookmarked(isBookmarked(canonicalSeed));
     setActiveMainTab(getPreferredDefaultTab());
     setActiveCategory('All');
     setActiveLandmarkCategory('All');
     setSelectedClusterId(null);
     setSelectedLandmarkId(null);
-  }, [seed, minecraft_version]);
+  }, [canonicalSeed, minecraft_version]);
 
   const handleToggleBookmark = () => {
     if (bookmarked) {
-      removeBookmark(String(seed));
+      removeBookmark(canonicalSeed);
       setBookmarked(false);
     } else {
       const topLm = landmarks?.spots?.[0];
       saveBookmark({
-        seed: String(seed),
+        seed: canonicalSeed,
         version: minecraft_version,
         edition: edition,
         highlight: topLm ? (locale === 'ar' ? topLm.name_ar : topLm.name_en) : undefined,
@@ -114,13 +116,13 @@ export default function AnalysisResults({
   };
 
   const copySeedToClipboard = () => {
-    navigator.clipboard.writeText(String(seed));
+    navigator.clipboard.writeText(canonicalSeed);
     setCopiedSeed(true);
     setTimeout(() => setCopiedSeed(false), 2000);
   };
 
   const handleShare = () => {
-    const url = `${window.location.origin}?seed=${encodeURIComponent(String(seed))}&version=${encodeURIComponent(minecraft_version)}`;
+    const url = `${window.location.origin}?seed=${encodeURIComponent(canonicalSeed)}&version=${encodeURIComponent(minecraft_version)}`;
     navigator.clipboard.writeText(url);
     setCopiedShare(true);
     setTimeout(() => setCopiedShare(false), 2000);
@@ -189,7 +191,7 @@ export default function AnalysisResults({
     return (
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
         <EmptyState
-          seed={seed}
+          seed={canonicalSeed}
           totalClusters={summary.total_clusters}
           onTryAnother={onTryAnotherSeed}
         />
@@ -237,8 +239,8 @@ export default function AnalysisResults({
   };
 
   const curatedSeedInfo = useMemo(
-    () => communitySeedsData.find((c) => c.seed === String(seed)) || null,
-    [seed]
+    () => communitySeedsData.find((c) => c.seed === canonicalSeed) || null,
+    [canonicalSeed]
   );
 
   const keyNearbyStructures = useMemo(() => {
@@ -330,7 +332,7 @@ export default function AnalysisResults({
                 {t.seedLabel}:
               </span>
               <span className="text-[#1E1E1E] dark:text-[#F1F5F9] font-bold" dir="ltr">
-                {seed}
+                {canonicalSeed}
               </span>
             </div>
 
@@ -906,7 +908,7 @@ export default function AnalysisResults({
           {/* Map Column (Sticky on large screens) */}
           <div className="lg:col-span-6 xl:col-span-6 lg:sticky lg:top-20">
             <SeedMap
-              seed={seed}
+              seed={canonicalSeed}
               version={minecraft_version}
               edition={edition}
               clusters={filteredAndSortedClusters}
@@ -1007,7 +1009,7 @@ export default function AnalysisResults({
       ) : (
         <div>
           <SeedMap
-            seed={seed}
+            seed={canonicalSeed}
             version={minecraft_version}
             edition={edition}
             clusters={filteredAndSortedClusters}

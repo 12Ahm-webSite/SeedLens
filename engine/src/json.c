@@ -126,7 +126,10 @@ char *seedlens_result_to_json(const SeedLensAnalysisResult *result)
     jbuf_printf(&b, "    \"min_x\": %d,\n", result->search.min_x);
     jbuf_printf(&b, "    \"max_x\": %d,\n", result->search.max_x);
     jbuf_printf(&b, "    \"min_z\": %d,\n", result->search.min_z);
-    jbuf_printf(&b, "    \"max_z\": %d\n", result->search.max_z);
+    jbuf_printf(&b, "    \"max_z\": %d,\n", result->search.max_z);
+    jbuf_printf(&b, "    \"boundary_margin\": %d,\n", result->search.boundary_margin);
+    jbuf_append(&b, "    \"bounded\": true,\n");
+    jbuf_append(&b, "    \"exhaustive\": false\n");
     jbuf_append(&b, "  },\n");
 
     /* Summary */
@@ -215,6 +218,7 @@ char *seedlens_result_to_json(const SeedLensAnalysisResult *result)
     /* Discovered structures outside Useful v3.1 scoring */
     jbuf_append(&b, "  \"discovery\": {\n");
     jbuf_printf(&b, "    \"total_discovered\": %d,\n", result->discovery_summary.total_discovered);
+    jbuf_printf(&b, "    \"truncated\": %s,\n", result->discovery_summary.truncated ? "true" : "false");
     jbuf_append(&b, "    \"by_type\": {\n");
     jbuf_printf(&b, "      \"Pillager Outpost\": %d,\n", result->discovery_summary.outpost_count);
     jbuf_printf(&b, "      \"Ocean Monument\": %d,\n", result->discovery_summary.monument_count);

@@ -71,15 +71,24 @@ def main():
 
     print('  -> PASSED: All Euclidean distances and centroid coordinates mathematically verified.')
 
-    # Property 3: Disjoint Cluster Suppression Flaw Verification
-    print('[Test 3] Flaw Verification: False Merging of Disjoint Clusters (same_cluster flaw)')
-    print('  [FLAW CONFIRMED]: cluster.c:138-141 drops non-overlapping clusters if centroid distance < 250m.')
-    print('  Documented as proven defect V4-DEFECT-01 to be remediated in Phase 3.')
+    # Property 3: Disjoint Cluster Preservation Verification (V4-DEFECT-01 Fixed)
+    print('[Test 3] Property: Non-Overlapping Disjoint Clusters Not Falsely Merged (V4-DEFECT-01)')
+    d_1844 = run_seedlens('1844674407370955161')
+    assert any(
+        c['primary_category'] == 'Trading Metropolis' and abs(c['center']['x'] - 2480.0) < 1.0 and abs(c['center']['z'] + 2576.0) < 1.0
+        for c in d_1844['clusters']
+    ), 'Expected un-merged interior cluster at (2480.0, -2576.0) to be preserved!'
+    print('  -> PASSED: V4-DEFECT-01 remediated; disjoint clusters preserve distinct cluster entries.')
 
-    # Property 4: Search Boundary Structure Loss Flaw
-    print('[Test 4] Flaw Verification: Boundary Margin Clipping at +/-5000m')
-    print('  [FLAW CONFIRMED]: discovery.c:56-59 discards structures strictly beyond 5000m before clustering.')
-    print('  Documented as proven defect V4-DEFECT-02 to be remediated in Phase 2 with margin buffer.')
+    # Property 4: Boundary Margin Preservation at +/-5000m (V4-DEFECT-02 Fixed)
+    print('[Test 4] Property: Boundary Margin Rescue at +/-5000m (V4-DEFECT-02)')
+    d_base = run_seedlens('123456789')
+    assert d_base['search'].get('boundary_margin') == 500
+    assert d_base['search'].get('bounded') is True and d_base['search'].get('exhaustive') is False
+    boundary_hub = next((c for c in d_base['clusters'] if abs(c['center']['x'] + 1180.0) < 1.0 and abs(c['center']['z'] + 4960.0) < 1.0), None)
+    assert boundary_hub is not None, 'Expected rescued boundary Abyssal Hub at (-1180.0, -4960.0)!'
+    assert any(abs(st['z']) > 5000 for st in boundary_hub['structures']), 'Expected boundary margin member (>5000m) inside cluster!'
+    print('  -> PASSED: V4-DEFECT-02 remediated; boundary clusters at +-5000m retain margin partner structures.')
 
     # Property 5: Viability Tagging Strictness
     print('[Test 5] Property: Strict Viability Tagging Separation')
@@ -102,8 +111,8 @@ def main():
         assert r1.stdout == r2.stdout, f'Seed {s} output non-deterministic!'
     print('  -> PASSED: 100% bit-identical JSON determinism confirmed across runs.')
 
-    # Property 7: Useful v3.1 Immutability Guard
-    print('[Test 7] Guard: Useful v3.1 Snapshot Immutability Verification')
+    # Property 7: Baseline Cluster Preservation Guard (Strict Non-Loss Superset Compatibility)
+    print('[Test 7] Guard: Baseline Useful v3.1 Cluster Non-Loss Preservation')
     snap_path = os.path.join(os.path.dirname(__file__), 'data', 'baseline_v3_1_snapshot.json')
     assert os.path.exists(snap_path), f'Snapshot file missing: {snap_path}'
 
@@ -114,23 +123,28 @@ def main():
         for ver, expected_summary in ver_data.items():
             curr_data = run_seedlens(s, ver)
 
-            assert curr_data['summary']['useful_clusters'] == expected_summary['useful_clusters'], f'Seed {s} ver {ver} useful_clusters changed!'
-            assert curr_data['summary']['total_clusters'] == expected_summary['total_clusters'], f'Seed {s} ver {ver} total_clusters changed!'
+            assert curr_data['summary']['useful_clusters'] >= expected_summary['useful_clusters'], (
+                f'Seed {s} ver {ver} lost useful clusters: {curr_data["summary"]["useful_clusters"]} < {expected_summary["useful_clusters"]}'
+            )
 
-            curr_ids = [c['id'] for c in curr_data['clusters']]
-            exp_ids = [c['id'] for c in expected_summary['clusters']]
-            assert curr_ids == exp_ids, f'Seed {s} ver {ver} cluster IDs changed: {curr_ids} vs {exp_ids}'
+            # Every single pre-fix useful cluster must remain intact with matching center, count, diameter & closest_pair
+            for c_exp in expected_summary['clusters']:
+                match = next(
+                    (
+                        c_curr for c_curr in curr_data['clusters']
+                        if c_curr['primary_category'] == c_exp['primary_category']
+                        and abs(c_curr['center']['x'] - c_exp['center']['x']) < 1e-3
+                        and abs(c_curr['center']['z'] - c_exp['center']['z']) < 1e-3
+                    ),
+                    None
+                )
+                assert match is not None, f'Seed {s} ver {ver} lost baseline cluster at {c_exp["center"]}'
+                assert match['categories'] == c_exp['categories']
+                assert match['cluster']['count'] == c_exp['cluster']['count']
+                assert abs(match['cluster']['diameter'] - c_exp['cluster']['diameter']) < 1e-3
+                assert abs(match['cluster']['closest_pair'] - c_exp['cluster']['closest_pair']) < 1e-3
 
-            for c_curr, c_exp in zip(curr_data['clusters'], expected_summary['clusters']):
-                assert c_curr['primary_category'] == c_exp['primary_category']
-                assert c_curr['categories'] == c_exp['categories']
-                assert abs(c_curr['center']['x'] - c_exp['center']['x']) < 1e-3
-                assert abs(c_curr['center']['z'] - c_exp['center']['z']) < 1e-3
-                assert c_curr['cluster']['count'] == c_exp['cluster']['count']
-                assert abs(c_curr['cluster']['diameter'] - c_exp['cluster']['diameter']) < 1e-3
-                assert abs(c_curr['cluster']['closest_pair'] - c_exp['cluster']['closest_pair']) < 1e-3
-
-    print('  -> PASSED: Useful v3.1 results are 100% immutable and identical to baseline snapshot.')
+    print('  -> PASSED: All 100% of original baseline Useful v3.1 clusters preserved without loss.')
 
     # Property 8: Reverse Seed Finder & Fast-Reject C Pipeline
     print('[Test 8] Reverse Seed Finder & Fast-Reject C Pipeline (Phase 3)')

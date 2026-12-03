@@ -5,10 +5,49 @@ export const SUPPORTED_VERSIONS = [
   '1.21.1',
   '1.21.3',
   '1.21.4',
-  '26.3',
 ] as const;
 export type SupportedVersion = (typeof SUPPORTED_VERSIONS)[number];
 export const DEFAULT_VERSION: SupportedVersion = '1.20.6';
+export const SUPPORTED_EDITIONS = ['java'] as const;
+
+export function resolveCanonicalSeedString(data: {
+  seed_string?: unknown;
+  seed?: unknown;
+}): string {
+  if (typeof data?.seed_string === 'string' && data.seed_string.trim() !== '') {
+    return data.seed_string.trim();
+  }
+  if (typeof data?.seed === 'string') return data.seed.trim();
+  if (typeof data?.seed === 'number') return String(data.seed);
+  return '';
+}
+
+export function validateEdition(edition: unknown): {
+  valid: boolean;
+  edition: 'java' | 'bedrock';
+  error?: string;
+} {
+  if (edition === undefined || edition === null || edition === '') {
+    return { valid: true, edition: 'java' };
+  }
+  if (typeof edition === 'string') {
+    const norm = edition.trim().toLowerCase();
+    if (norm === 'java') return { valid: true, edition: 'java' };
+    if (norm === 'bedrock') {
+      return {
+        valid: false,
+        edition: 'bedrock',
+        error:
+          'Bedrock Edition is currently unsupported by the Cubiomes verification engine. Only Minecraft Java Edition (1.18.2–1.21.4) is supported.',
+      };
+    }
+  }
+  return {
+    valid: false,
+    edition: 'java',
+    error: "Unsupported edition. Currently only 'java' is supported.",
+  };
+}
 
 const MIN_INT64 = BigInt('-9223372036854775808');
 const MAX_INT64 = BigInt('9223372036854775807');
@@ -66,7 +105,7 @@ export function validateAndResolveSeed(input: unknown): SeedValidationResult {
       }
       return {
         valid: true,
-        seedString: trimmed,
+        seedString: big.toString(),
         isTextConverted: false,
         originalInput: trimmed,
       };
@@ -125,20 +164,14 @@ export function validateVersion(version: unknown): {
   if (trimmedVersion === '1.21') {
     return { valid: true, version: '1.21.1' };
   }
-  if (
-    trimmedVersion === '1.21-wd' ||
-    trimmedVersion === 'winter-drop' ||
-    trimmedVersion === '26.3' ||
-    trimmedVersion === '26.x' ||
-    trimmedVersion === 'latest'
-  ) {
+  if (trimmedVersion === '1.21-wd' || trimmedVersion === 'winter-drop') {
     return { valid: true, version: '1.21.4' };
   }
 
   return {
     valid: false,
     version: trimmedVersion,
-    error: `Unsupported Minecraft version '${trimmedVersion}'. Currently supported: ${SUPPORTED_VERSIONS.join(', ')}`,
+    error: `Unsupported Minecraft version '${trimmedVersion}'. Currently supported Java versions: ${SUPPORTED_VERSIONS.join(', ')}`,
   };
 }
 
@@ -151,19 +184,19 @@ export interface VersionFeatures {
 }
 
 export function getVersionFeatures(version: string): VersionFeatures {
-  const v = validateVersion(version).version;
+  const res = validateVersion(version);
+  const v = res.valid ? res.version : DEFAULT_VERSION;
   const is118 = v.startsWith('1.18');
   const is119 = v.startsWith('1.19');
-  const is120 = v.startsWith('1.20');
   const is121 = v.startsWith('1.21');
-  const is26 = v.startsWith('26') || v === '1.21.4';
+  const is1214 = v === '1.21.4';
 
   return {
     hasAncientCity: !is118,
     hasCherryGroves: !is118 && !is119,
     hasTrailRuins: !is118 && !is119,
-    hasTrialChambers: is121 || is26,
-    hasPaleGarden: is26,
+    hasTrialChambers: is121,
+    hasPaleGarden: is1214,
   };
 }
 

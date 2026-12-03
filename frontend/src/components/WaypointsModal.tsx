@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import type { SeedLensResult } from '@/types/seedlens';
+import { resolveCanonicalSeedString } from '@/lib/validation';
 
 interface WaypointsModalProps {
   isOpen: boolean;
@@ -31,7 +32,7 @@ export default function WaypointsModal({
 
   if (!isOpen) return null;
 
-  const seedStr = String(data.seed);
+  const seedStr = resolveCanonicalSeedString(data);
   const versionStr = data.minecraft_version;
 
   // 1. Build list of all noteworthy waypoints

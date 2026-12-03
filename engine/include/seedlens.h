@@ -85,6 +85,7 @@ typedef struct {
     int max_x;
     int min_z;
     int max_z;
+    int boundary_margin;
 } SeedLensSearchBounds;
 
 /* Summary */
@@ -116,6 +117,7 @@ typedef struct {
     int mansion_count;
     int trail_ruins_count;
     int trial_chambers_count;
+    int truncated;
 } SeedLensDiscoverySummary;
 
 #define SEEDLENS_MAX_LANDMARKS 32

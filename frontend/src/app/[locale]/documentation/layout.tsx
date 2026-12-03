@@ -17,10 +17,10 @@ const faqSchema = {
     },
     {
       '@type': 'Question',
-      name: 'هل بذور ومواقع SeedLens تعمل على ماينكرافت بيدروك (Bedrock)؟ / Do SeedLens seeds and spots work on Bedrock Edition?',
+      name: 'هل يدعم SeedLens ماينكرافت بيدروك (Bedrock)؟ / Does SeedLens support Bedrock Edition?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'نعم بنسبة 100% للتضاريس والبيومات! منذ تحديث 1.18، تتطابق الجبال وفوهات الكرز والبحيرات والوديان بدقة متناهية بين جافا وبيدروك. يمكنك اختيار وضع [Bedrock Edition] في واجهة البحث للتركيز على المعالم المشتركة.',
+        text: 'لا؛ التحقق الحتمي في محرك Cubiomes يدعم إصدارات Java Edition (1.18.2 إلى 1.21.4) فقط بدقة عالية. خيار Bedrock معطّل حالياً في الواجهة لتجنب إعطاء إحداثيات غير مطابقة للهياكل أو نقاط البداية.',
       },
     },
     {

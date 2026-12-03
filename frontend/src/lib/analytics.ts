@@ -1,9 +1,32 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
-import { isRedisConfigured, redisGet, redisSet } from './redis';
+import {
+  isRedisConfigured,
+  redisDel,
+  redisGet,
+  redisHGetAll,
+  redisHIncrBy,
+  redisLPushTrim,
+  redisLRange,
+  redisSet,
+} from './redis';
 
 const REDIS_ANALYTICS_KEY = 'seedlens:analytics';
+const REDIS_COUNTERS_KEY = 'seedlens:analytics:counters';
+const REDIS_EVENTS_KEY = 'seedlens:analytics:events';
+const MAX_RECENT_EVENTS = 30;
 const MAX_VISITOR_HASHES = 10000;
+let updateMutex: Promise<void> = Promise.resolve();
+
+function withAnalyticsMutex<T>(task: () => Promise<T>): Promise<T> {
+  const next = updateMutex.then(task, task);
+  updateMutex = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
 
 function trimVisitorHashes(hashes: Record<string, string>): void {
   const keys = Object.keys(hashes);
@@ -59,10 +82,15 @@ function getStoragePath(): string {
       try {
         fs.mkdirSync(customDir, { recursive: true });
       } catch {
-        // Fall back to default if custom directory cannot be created
+        // Fall back if custom directory cannot be created
       }
     }
     return path.join(customDir, 'analytics.json');
+  }
+
+  // Serverless environments (Vercel) have a read-only deployment directory; use os.tmpdir()
+  if (process.env.VERCEL) {
+    return path.join(os.tmpdir(), 'seedlens-analytics.json');
   }
 
   const possiblePaths = [
@@ -74,11 +102,14 @@ function getStoragePath(): string {
     if (fs.existsSync(/*turbopackIgnore: true*/ p)) return p;
   }
 
-  // Fallback to first path and ensure directory exists
   const target = possiblePaths[0];
   const dir = path.dirname(target);
   if (!fs.existsSync(/*turbopackIgnore: true*/ dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {
+      return path.join(os.tmpdir(), 'seedlens-analytics.json');
+    }
   }
   return target;
 }
@@ -145,13 +176,17 @@ export async function saveAnalytics(data: AnalyticsData): Promise<void> {
   data.last_updated = new Date().toISOString();
   memoryCache = data;
 
-  // shortcut: whole-JSON read-modify-write in Redis without atomic HINCRBY/PFADD, upgrade when concurrent writes exceed ~50/sec
   if (isRedisConfigured()) {
     const saved = await redisSet(REDIS_ANALYTICS_KEY, JSON.stringify(data));
     if (saved) return;
   }
 
   isDirty = true;
+  if (process.env.VERCEL) {
+    flushAnalytics();
+    return;
+  }
+
   if (!saveTimer) {
     saveTimer = setTimeout(() => {
       saveTimer = null;
@@ -161,23 +196,76 @@ export async function saveAnalytics(data: AnalyticsData): Promise<void> {
 }
 
 export async function resetAnalytics(): Promise<AnalyticsData> {
-  const fresh = getInitialData();
-  memoryCache = fresh;
-  if (isRedisConfigured()) {
-    const saved = await redisSet(REDIS_ANALYTICS_KEY, JSON.stringify(fresh));
-    if (saved) return fresh;
+  return withAnalyticsMutex(async () => {
+    const fresh = getInitialData();
+    memoryCache = fresh;
+    if (isRedisConfigured()) {
+      await Promise.all([
+        redisDel(REDIS_COUNTERS_KEY),
+        redisDel(REDIS_EVENTS_KEY),
+      ]);
+      const saved = await redisSet(REDIS_ANALYTICS_KEY, JSON.stringify(fresh));
+      if (saved) return fresh;
+    }
+    isDirty = true;
+    flushAnalytics();
+    return memoryCache;
+  });
+}
+
+function parseRedisEventsList(rawEvents: string[] | null): AnalyticsEvent[] | null {
+  if (!rawEvents || rawEvents.length === 0) return null;
+  const parsed: AnalyticsEvent[] = [];
+  for (const item of rawEvents) {
+    try {
+      const ev = JSON.parse(item) as AnalyticsEvent;
+      if (ev && typeof ev.id === 'string' && typeof ev.timestamp === 'string') {
+        parsed.push(ev);
+      }
+    } catch {
+      // Ignore malformed entry
+    }
   }
-  isDirty = true;
-  flushAnalytics();
-  return memoryCache;
+  return parsed.length > 0 ? parsed : null;
+}
+
+function mergeRedisAtomicState(
+  base: AnalyticsData,
+  counters: Record<string, number> | null,
+  rawEvents: string[] | null
+): AnalyticsData {
+  const atomicEvents = parseRedisEventsList(rawEvents);
+  const withEvents = atomicEvents ? { ...base, recent_events: atomicEvents } : base;
+  if (!counters) return withEvents;
+  const mergeMax = (a: number | undefined, b: number | undefined) =>
+    typeof b === 'number' && b > (a || 0) ? b : a || 0;
+
+  return {
+    ...withEvents,
+    total_visits: mergeMax(withEvents.total_visits, counters.total_visits),
+    human_visits: mergeMax(withEvents.human_visits, counters.human_visits),
+    bot_visits: mergeMax(withEvents.bot_visits, counters.bot_visits),
+    seeds_analyzed: mergeMax(withEvents.seeds_analyzed, counters.seeds_analyzed),
+    seeds_found: mergeMax(withEvents.seeds_found, counters.seeds_found),
+    editions: {
+      java: mergeMax(withEvents.editions?.java, counters.edition_java),
+      bedrock: mergeMax(withEvents.editions?.bedrock, counters.edition_bedrock),
+    },
+    total_latency_ms: mergeMax(withEvents.total_latency_ms, counters.total_latency_ms),
+    latency_samples: mergeMax(withEvents.latency_samples, counters.latency_samples),
+  };
 }
 
 export async function getAnalytics(): Promise<AnalyticsData> {
   if (isRedisConfigured()) {
-    const raw = await redisGet(REDIS_ANALYTICS_KEY);
+    const [raw, counters, rawEvents] = await Promise.all([
+      redisGet(REDIS_ANALYTICS_KEY),
+      redisHGetAll(REDIS_COUNTERS_KEY),
+      redisLRange(REDIS_EVENTS_KEY, MAX_RECENT_EVENTS),
+    ]);
     if (raw) {
       try {
-        const parsed = JSON.parse(raw) as AnalyticsData;
+        const parsed = mergeRedisAtomicState(JSON.parse(raw) as AnalyticsData, counters, rawEvents);
         memoryCache = parsed;
         return parsed;
       } catch {
@@ -187,7 +275,7 @@ export async function getAnalytics(): Promise<AnalyticsData> {
     if (!memoryCache) {
       memoryCache = loadFromDisk();
     }
-    return memoryCache;
+    return mergeRedisAtomicState(memoryCache, counters, rawEvents);
   }
 
   if (!memoryCache) {
@@ -208,79 +296,90 @@ export async function recordVisit(
     source?: string;
   }
 ): Promise<void> {
-  const data = await getAnalytics();
-  const today = new Date().toISOString().split('T')[0];
+  return withAnalyticsMutex(async () => {
+    const data = await getAnalytics();
+    const today = new Date().toISOString().split('T')[0];
 
-  data.total_visits = (data.total_visits || 0) + 1;
-  if (metadata?.isBot) {
-    data.bot_visits = (data.bot_visits || 0) + 1;
-  } else {
-    data.human_visits = (data.human_visits || 0) + 1;
-  }
+    data.total_visits = (data.total_visits || 0) + 1;
+    if (metadata?.isBot) {
+      data.bot_visits = (data.bot_visits || 0) + 1;
+    } else {
+      data.human_visits = (data.human_visits || 0) + 1;
+    }
 
-  if (visitorHash) {
-    if (!data.visitor_hashes) data.visitor_hashes = {};
-    if (!data.visitor_hashes[visitorHash]) {
-      data.visitor_hashes[visitorHash] = new Date().toISOString();
-      trimVisitorHashes(data.visitor_hashes);
+    if (visitorHash) {
+      if (!data.visitor_hashes) data.visitor_hashes = {};
+      if (!data.visitor_hashes[visitorHash]) {
+        data.visitor_hashes[visitorHash] = new Date().toISOString();
+        trimVisitorHashes(data.visitor_hashes);
+        data.unique_visitors = (data.unique_visitors || 0) + 1;
+      }
+    } else {
       data.unique_visitors = (data.unique_visitors || 0) + 1;
     }
-  } else {
-    data.unique_visitors = (data.unique_visitors || 0) + 1;
-  }
 
-  if (metadata?.edition === 'bedrock') {
-    data.editions.bedrock = (data.editions.bedrock || 0) + 1;
-  } else {
-    data.editions.java = (data.editions.java || 0) + 1;
-  }
+    if (metadata?.edition === 'bedrock') {
+      data.editions.bedrock = (data.editions.bedrock || 0) + 1;
+    } else {
+      data.editions.java = (data.editions.java || 0) + 1;
+    }
 
-  const countryCode = metadata?.country || 'UNKNOWN';
-  const cityLabel = metadata?.city?.trim();
-  if (!data.countries) data.countries = {};
-  data.countries[countryCode] = (data.countries[countryCode] || 0) + 1;
-  if (cityLabel) {
-    if (!data.cities) data.cities = {};
-    const cityKey = `${countryCode}|${cityLabel}`;
-    data.cities[cityKey] = (data.cities[cityKey] || 0) + 1;
-  }
+    const countryCode = metadata?.country || 'UNKNOWN';
+    const cityLabel = metadata?.city?.trim();
+    if (!data.countries) data.countries = {};
+    data.countries[countryCode] = (data.countries[countryCode] || 0) + 1;
+    if (cityLabel) {
+      if (!data.cities) data.cities = {};
+      const cityKey = `${countryCode}|${cityLabel}`;
+      data.cities[cityKey] = (data.cities[cityKey] || 0) + 1;
+    }
 
-  const deviceKey = metadata?.device || (metadata?.isBot ? 'bot' : 'desktop');
-  if (!data.devices) data.devices = {};
-  data.devices[deviceKey] = (data.devices[deviceKey] || 0) + 1;
+    const deviceKey = metadata?.device || (metadata?.isBot ? 'bot' : 'desktop');
+    if (!data.devices) data.devices = {};
+    data.devices[deviceKey] = (data.devices[deviceKey] || 0) + 1;
 
-  const sourceKey = metadata?.source || 'Direct';
-  if (!data.sources) data.sources = {};
-  data.sources[sourceKey] = (data.sources[sourceKey] || 0) + 1;
+    const sourceKey = metadata?.source || 'Direct';
+    if (!data.sources) data.sources = {};
+    data.sources[sourceKey] = (data.sources[sourceKey] || 0) + 1;
 
-  if (!data.daily_activity) data.daily_activity = {};
-  if (!data.daily_activity[today]) {
-    data.daily_activity[today] = { visits: 0, analyses: 0, finds: 0 };
-  }
-  data.daily_activity[today].visits += 1;
+    if (!data.daily_activity) data.daily_activity = {};
+    if (!data.daily_activity[today]) {
+      data.daily_activity[today] = { visits: 0, analyses: 0, finds: 0 };
+    }
+    data.daily_activity[today].visits += 1;
 
-  const locationLabel = cityLabel ? `${countryCode} · ${cityLabel}` : countryCode;
-  const deviceLabel = metadata?.browser ? `${deviceKey} · ${metadata.browser}` : deviceKey;
+    const locationLabel = cityLabel ? `${countryCode} · ${cityLabel}` : countryCode;
+    const deviceLabel = metadata?.browser ? `${deviceKey} · ${metadata.browser}` : deviceKey;
 
-  // Add event
-  const event: AnalyticsEvent = {
-    id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    timestamp: new Date().toISOString(),
-    type: 'visit',
-    details: metadata?.isBot ? `روبوت فهرسة (${metadata.browser || 'Bot'})` : 'دخول زائر للمنصة',
-    edition: metadata?.edition || 'java',
-    location: locationLabel,
-    device: deviceLabel,
-    source: sourceKey,
-    is_bot: Boolean(metadata?.isBot),
-    latency_ms: 1,
-  };
+    const event: AnalyticsEvent = {
+      id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      type: 'visit',
+      details: metadata?.isBot ? `روبوت فهرسة (${metadata.browser || 'Bot'})` : 'دخول زائر للمنصة',
+      edition: metadata?.edition || 'java',
+      location: locationLabel,
+      device: deviceLabel,
+      source: sourceKey,
+      is_bot: Boolean(metadata?.isBot),
+      latency_ms: 1,
+    };
 
-  if (!data.recent_events) data.recent_events = [];
-  data.recent_events.unshift(event);
-  if (data.recent_events.length > 30) data.recent_events.pop();
+    if (!data.recent_events) data.recent_events = [];
+    data.recent_events.unshift(event);
+    if (data.recent_events.length > 30) data.recent_events.pop();
 
-  await saveAnalytics(data);
+    if (isRedisConfigured()) {
+      await Promise.all([
+        redisHIncrBy(REDIS_COUNTERS_KEY, {
+          total_visits: 1,
+          ...(metadata?.isBot ? { bot_visits: 1 } : { human_visits: 1 }),
+          ...(metadata?.edition === 'bedrock' ? { edition_bedrock: 1 } : { edition_java: 1 }),
+        }),
+        redisLPushTrim(REDIS_EVENTS_KEY, JSON.stringify(event), MAX_RECENT_EVENTS),
+      ]);
+    }
+    await saveAnalytics(data);
+  });
 }
 
 export async function recordAnalyze(
@@ -291,47 +390,59 @@ export async function recordAnalyze(
   location?: string,
   device?: string
 ): Promise<void> {
-  const data = await getAnalytics();
-  const today = new Date().toISOString().split('T')[0];
+  return withAnalyticsMutex(async () => {
+    const data = await getAnalytics();
+    const today = new Date().toISOString().split('T')[0];
 
-  data.seeds_analyzed = (data.seeds_analyzed || 0) + 1;
-  if (latencyMs > 0) {
-    data.total_latency_ms = (data.total_latency_ms || 0) + latencyMs;
-    data.latency_samples = (data.latency_samples || 0) + 1;
-  }
+    data.seeds_analyzed = (data.seeds_analyzed || 0) + 1;
+    if (latencyMs > 0) {
+      data.total_latency_ms = (data.total_latency_ms || 0) + latencyMs;
+      data.latency_samples = (data.latency_samples || 0) + 1;
+    }
 
-  if (edition === 'bedrock') {
-    data.editions.bedrock = (data.editions.bedrock || 0) + 1;
-  } else {
-    data.editions.java = (data.editions.java || 0) + 1;
-  }
+    if (edition === 'bedrock') {
+      data.editions.bedrock = (data.editions.bedrock || 0) + 1;
+    } else {
+      data.editions.java = (data.editions.java || 0) + 1;
+    }
 
-  if (!data.versions) data.versions = {};
-  data.versions[version] = (data.versions[version] || 0) + 1;
+    if (!data.versions) data.versions = {};
+    data.versions[version] = (data.versions[version] || 0) + 1;
 
-  if (!data.daily_activity) data.daily_activity = {};
-  if (!data.daily_activity[today]) {
-    data.daily_activity[today] = { visits: 0, analyses: 0, finds: 0 };
-  }
-  data.daily_activity[today].analyses += 1;
+    if (!data.daily_activity) data.daily_activity = {};
+    if (!data.daily_activity[today]) {
+      data.daily_activity[today] = { visits: 0, analyses: 0, finds: 0 };
+    }
+    data.daily_activity[today].analyses += 1;
 
-  const event: AnalyticsEvent = {
-    id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    timestamp: new Date().toISOString(),
-    type: 'analyze',
-    details: `فحص بذرة ${seed.length > 16 ? seed.substring(0, 16) + '...' : seed}`,
-    version,
-    edition,
-    location,
-    device,
-    latency_ms: latencyMs,
-  };
+    const event: AnalyticsEvent = {
+      id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      type: 'analyze',
+      details: `فحص بذرة ${seed.length > 22 ? seed.substring(0, 22) + '...' : seed}`,
+      version,
+      edition,
+      location,
+      device,
+      latency_ms: latencyMs,
+    };
 
-  if (!data.recent_events) data.recent_events = [];
-  data.recent_events.unshift(event);
-  if (data.recent_events.length > 30) data.recent_events.pop();
+    if (!data.recent_events) data.recent_events = [];
+    data.recent_events.unshift(event);
+    if (data.recent_events.length > MAX_RECENT_EVENTS) data.recent_events.pop();
 
-  await saveAnalytics(data);
+    if (isRedisConfigured()) {
+      await Promise.all([
+        redisHIncrBy(REDIS_COUNTERS_KEY, {
+          seeds_analyzed: 1,
+          ...(edition === 'bedrock' ? { edition_bedrock: 1 } : { edition_java: 1 }),
+          ...(latencyMs > 0 ? { total_latency_ms: latencyMs, latency_samples: 1 } : {}),
+        }),
+        redisLPushTrim(REDIS_EVENTS_KEY, JSON.stringify(event), MAX_RECENT_EVENTS),
+      ]);
+    }
+    await saveAnalytics(data);
+  });
 }
 
 export async function recordFind(
@@ -342,39 +453,50 @@ export async function recordFind(
   location?: string,
   device?: string
 ): Promise<void> {
-  const data = await getAnalytics();
-  const today = new Date().toISOString().split('T')[0];
+  return withAnalyticsMutex(async () => {
+    const data = await getAnalytics();
+    const today = new Date().toISOString().split('T')[0];
 
-  data.seeds_found = (data.seeds_found || 0) + 1;
-  if (latencyMs > 0) {
-    data.total_latency_ms = (data.total_latency_ms || 0) + latencyMs;
-    data.latency_samples = (data.latency_samples || 0) + 1;
-  }
+    data.seeds_found = (data.seeds_found || 0) + 1;
+    if (latencyMs > 0) {
+      data.total_latency_ms = (data.total_latency_ms || 0) + latencyMs;
+      data.latency_samples = (data.latency_samples || 0) + 1;
+    }
 
-  if (!data.versions) data.versions = {};
-  data.versions[version] = (data.versions[version] || 0) + 1;
+    if (!data.versions) data.versions = {};
+    data.versions[version] = (data.versions[version] || 0) + 1;
 
-  if (!data.daily_activity) data.daily_activity = {};
-  if (!data.daily_activity[today]) {
-    data.daily_activity[today] = { visits: 0, analyses: 0, finds: 0 };
-  }
-  data.daily_activity[today].finds += 1;
+    if (!data.daily_activity) data.daily_activity = {};
+    if (!data.daily_activity[today]) {
+      data.daily_activity[today] = { visits: 0, analyses: 0, finds: 0 };
+    }
+    data.daily_activity[today].finds += 1;
 
-  const event: AnalyticsEvent = {
-    id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    timestamp: new Date().toISOString(),
-    type: 'find',
-    details: `بحث عكسي [${preset}] ← ${matchedSeed}`,
-    version,
-    edition: 'java',
-    location,
-    device,
-    latency_ms: latencyMs,
-  };
+    const event: AnalyticsEvent = {
+      id: `evt-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      type: 'find',
+      details: `بحث عكسي [${preset}] ← ${matchedSeed}`,
+      version,
+      edition: 'java',
+      location,
+      device,
+      latency_ms: latencyMs,
+    };
 
-  if (!data.recent_events) data.recent_events = [];
-  data.recent_events.unshift(event);
-  if (data.recent_events.length > 30) data.recent_events.pop();
+    if (!data.recent_events) data.recent_events = [];
+    data.recent_events.unshift(event);
+    if (data.recent_events.length > MAX_RECENT_EVENTS) data.recent_events.pop();
 
-  await saveAnalytics(data);
+    if (isRedisConfigured()) {
+      await Promise.all([
+        redisHIncrBy(REDIS_COUNTERS_KEY, {
+          seeds_found: 1,
+          ...(latencyMs > 0 ? { total_latency_ms: latencyMs, latency_samples: 1 } : {}),
+        }),
+        redisLPushTrim(REDIS_EVENTS_KEY, JSON.stringify(event), MAX_RECENT_EVENTS),
+      ]);
+    }
+    await saveAnalytics(data);
+  });
 }

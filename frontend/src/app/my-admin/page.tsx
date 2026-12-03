@@ -31,7 +31,7 @@ export default function AdminPage() {
   const isStaticExport = process.env.NEXT_PUBLIC_STATIC_EXPORT === '1';
   const [pin, setPin] = useState('');
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [rememberPin, setRememberPin] = useState<boolean>(true);
+  const [rememberPin, setRememberPin] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
@@ -91,6 +91,14 @@ export default function AdminPage() {
       } else if (res.status === 404 || res.status === 405) {
         setError('وضع الاستضافة الثابتة (Static / WASM) مفعّل — إحصائيات الخادم تتطلب استضافة Node.js.');
         setIsAuthenticated(false);
+      } else if (res.status === 429) {
+        const retryJson = await res.json().catch(() => ({}));
+        const sec = retryJson?.retryAfterSeconds ?? 900;
+        setError(`تم تجاوز الحد المسموح لمحاولات الدخول. يرجى الانتظار ${sec} ثانية ثم المحاولة.`);
+        setIsAuthenticated(false);
+      } else if (res.status === 503) {
+        setError('المصادقة الإدارية غير مفعّلة على الخادم (يرجى ضبط متغير ADMIN_PIN في إعدادات الاستضافة).');
+        setIsAuthenticated(false);
       } else {
         setError('رمز المرور الإداري غير صحيح (Invalid PIN)');
         setIsAuthenticated(false);
@@ -148,7 +156,7 @@ export default function AdminPage() {
           'Content-Type': 'application/json',
           'x-admin-pin': pin,
         },
-        body: JSON.stringify({ action: 'reset', pin }),
+        body: JSON.stringify({ action: 'reset' }),
       });
       if (res.ok) {
         const json = await res.json();
@@ -202,7 +210,6 @@ export default function AdminPage() {
         },
         body: JSON.stringify({
           action: 'change_pin',
-          currentPin: normCurrent,
           newPin: normNew,
         }),
       });

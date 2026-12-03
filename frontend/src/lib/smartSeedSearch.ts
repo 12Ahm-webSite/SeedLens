@@ -197,7 +197,7 @@ export function parseNaturalSeedRequest(
 
   let version = validateVersion(defaultVersion).version;
   let versionExplicit = false;
-  const verMatch = normalized.match(/\b(1\.(?:18|19|20|21)(?:\.\d)?|26\.3)\b/);
+  const verMatch = normalized.match(/\b(1\.(?:18|19|20|21)(?:\.\d)?)\b/);
   if (verMatch) {
     const resolved = validateVersion(verMatch[1]);
     if (resolved.valid) {

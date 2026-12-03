@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import type { SeedLensResult } from '@/types/seedlens';
+import { resolveCanonicalSeedString } from '@/lib/validation';
 
 interface PostcardModalProps {
   isOpen: boolean;
@@ -32,7 +33,7 @@ export default function PostcardModal({
 
   if (!isOpen) return null;
 
-  const seedStr = String(data.seed);
+  const seedStr = resolveCanonicalSeedString(data);
   const versionStr = data.minecraft_version;
   const spawnX = data.world_spawn?.x ?? 0;
   const spawnZ = data.world_spawn?.z ?? 0;

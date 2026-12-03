@@ -9,6 +9,12 @@ frontend/node_modules/
 frontend/.next/
 frontend/out/
 
+# Secrets & runtime data
+.env*
+admin_pin.txt
+**/admin_pin.txt
+frontend/data/analytics.json
+
 # IDE and OS files
 .DS_Store
 *.swp
@@ -16,3 +22,4 @@ frontend/out/
 frontend/.git.bak
 أفكار_تطويرية.md
 SEO_GEO_PLAN.md
+d.md
