@@ -3,7 +3,7 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import type { WishlistQuery, WishlistMatchResult } from '@/types/seedlens';
-import { resolveWishlistParams } from '@/lib/validation';
+import { generateRandomSeed64, resolveWishlistParams } from '@/lib/validation';
 import { recordFind } from '@/lib/analytics';
 import { consumePublicRateLimit } from '@/lib/rateLimit';
 
@@ -180,13 +180,13 @@ export async function POST(req: Request) {
     if (params.minBuilding > 0) baseArgs.push('--min-building', String(params.minBuilding));
     if (params.maxDistance > 0) baseArgs.push('--max-dist', String(params.maxDistance));
 
-    const randomStart = Math.floor(Math.random() * 1000000000000) + 1;
+    const randomStart = generateRandomSeed64();
     let cResult = await runSeedlensFind(binaryPath, [
       ...baseArgs,
       '--max-seeds',
       '5000',
       '--start-seed',
-      String(randomStart),
+      randomStart,
     ]);
 
     if (!cResult || !cResult.seed) {
@@ -198,9 +198,9 @@ export async function POST(req: Request) {
           ? ['--cluster', params.clusterCategory]
           : []),
         '--max-seeds',
-        '150',
+        '3000',
         '--start-seed',
-        params.fallbackSeed,
+        generateRandomSeed64(),
       ]);
     }
 

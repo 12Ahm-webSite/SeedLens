@@ -272,7 +272,7 @@ export default function LandmarkCard({
       )}
 
       {/* Description */}
-      <p className="font-mc-body text-xs text-[#333333] dark:text-[#CBD5E1] leading-relaxed mb-3">
+      <p className="text-xs text-[#333333] dark:text-[#CBD5E1] leading-relaxed mb-3">
         {description}
       </p>
 

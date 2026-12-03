@@ -99,7 +99,7 @@ export default function CategoriesInfo() {
   return (
     <section id="categories-info" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t-2 border-[#A8A8A8] dark:border-[#2E3342]">
       <div className="text-center max-w-3xl mx-auto mb-6">
-        <div className="inline-flex items-center gap-2 px-2.5 py-0.5 bg-[#866043] text-[#FADB44] font-mc-mono text-[11px] font-bold mb-2 border-t border-l border-[#A87954] border-b border-r border-[#4E3523] shadow-[1px_1px_0_rgba(0,0,0,0.3)]">
+        <div className="inline-flex items-center gap-2 px-2.5 py-0.5 bg-[#5E4325] text-[#FADB44] font-mc-heading text-[11px] font-bold mb-2 border-t border-l border-[#A87954] border-b border-r border-[#382414] shadow-[1px_1px_0_rgba(0,0,0,0.3)]">
           <span className="w-2 h-2 bg-[#FADB44]"></span>
           <span>{t.categoriesSectionBadge}</span>
         </div>
@@ -156,7 +156,7 @@ export default function CategoriesInfo() {
                 <span className="font-mc-mono text-[10px] text-[#555555] dark:text-[#94A3B8] uppercase font-bold block mb-1">
                   {t.criteriaLabel}
                 </span>
-                <p className="text-[11px] font-mc-mono font-bold text-[#5B8731] bg-[#B8B8B8] dark:bg-[#181B22] px-2 py-1 border-t border-l border-[#FFFFFF] dark:border-[#303644] border-b border-r border-[#555555] dark:border-[#0E1015]">
+                <p className="text-[11px] font-mc-mono font-bold text-[#2E4B14] dark:text-[#89BD44] bg-[#B8B8B8] dark:bg-[#181B22] px-2 py-1 border-t border-l border-[#FFFFFF] dark:border-[#303644] border-b border-r border-[#555555] dark:border-[#0E1015]">
                   {cat.criteria}
                 </p>
               </div>
@@ -192,7 +192,7 @@ export default function CategoriesInfo() {
                 <span className="font-mc-mono text-[10px] text-[#555555] dark:text-[#94A3B8] uppercase font-bold block mb-1">
                   {t.criteriaLabel}
                 </span>
-                <p className="text-[11px] font-mc-mono font-bold text-[#EC4899] bg-[#B8B8B8] dark:bg-[#181B22] px-2 py-1 border-t border-l border-[#FFFFFF] dark:border-[#303644] border-b border-r border-[#555555] dark:border-[#0E1015]">
+                <p className="text-[11px] font-mc-mono font-bold text-[#9D174D] dark:text-[#F472B6] bg-[#B8B8B8] dark:bg-[#181B22] px-2 py-1 border-t border-l border-[#FFFFFF] dark:border-[#303644] border-b border-r border-[#555555] dark:border-[#0E1015]">
                   {lm.criteria}
                 </p>
               </div>

@@ -1,8 +1,52 @@
 #include "seedlens.h"
+#include "internal.h"
+#include "util.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static Generator g_biome_gen;
+static int g_biome_gen_ready = 0;
+static int g_biome_mc = -1;
+static uint64_t g_biome_seed = 0;
+static unsigned char g_biome_colors[256][3];
+static int g_colors_ready = 0;
+
+static int ensure_biome_generator(const char *seed_str, const char *version_str, int *out_mc)
+{
+    if (!seed_str || seed_str[0] == '\0') return -1;
+    char *endptr = NULL;
+    errno = 0;
+    int64_t signed_seed = (int64_t)strtoll(seed_str, &endptr, 10);
+    if (errno == ERANGE || *endptr != '\0') return -1;
+
+    const char *ver = (version_str && version_str[0] != '\0') ? version_str : "1.20.6";
+    const VersionProfile *profile = get_version_profile(ver);
+    if (!profile) return -2;
+
+    uint64_t u_seed = (uint64_t)signed_seed;
+    if (!g_colors_ready)
+    {
+        initBiomeColors(g_biome_colors);
+        g_colors_ready = 1;
+    }
+
+    if (!g_biome_gen_ready || g_biome_mc != profile->mc_enum)
+    {
+        setupGenerator(&g_biome_gen, profile->mc_enum, 0);
+        g_biome_mc = profile->mc_enum;
+        g_biome_gen_ready = 1;
+        g_biome_seed = u_seed + 1ULL; /* Force applySeed below */
+    }
+    if (g_biome_seed != u_seed)
+    {
+        applySeed(&g_biome_gen, DIM_OVERWORLD, u_seed);
+        g_biome_seed = u_seed;
+    }
+    if (out_mc) *out_mc = profile->mc_enum;
+    return 0;
+}
 
 static char *alloc_error_json(const char *msg)
 {
@@ -103,6 +147,95 @@ const char *wasm_find(
         return alloc_error_json("Failed to serialize find result.");
     }
     return json;
+}
+
+uint8_t *wasm_render_biome_tile(
+    const char *seed_str,
+    const char *version_str,
+    int cb_scale,
+    int rx,
+    int rz,
+    int size
+)
+{
+    if (size <= 0 || size > 256) return NULL;
+    if (cb_scale != 1 && cb_scale != 4 && cb_scale != 16 && cb_scale != 64 && cb_scale != 256)
+    {
+        return NULL;
+    }
+
+    int mc = 0;
+    if (ensure_biome_generator(seed_str, version_str, &mc) != 0)
+    {
+        return NULL;
+    }
+
+    Range r = { cb_scale, rx, rz, size, size, (cb_scale == 1 ? 64 : 16), 1 };
+    int *cache = allocCache(&g_biome_gen, r);
+    if (!cache) return NULL;
+
+    if (genBiomes(&g_biome_gen, cache, r) != 0)
+    {
+        free(cache);
+        return NULL;
+    }
+
+    size_t total_px = (size_t)size * (size_t)size;
+    uint8_t *rgba = (uint8_t *)malloc(total_px * 4);
+    if (!rgba)
+    {
+        free(cache);
+        return NULL;
+    }
+
+    for (size_t i = 0; i < total_px; i++)
+    {
+        int id = cache[i];
+        unsigned char cr = 124, cg = 188, cb = 64;
+        if (id >= 0 && id < 256)
+        {
+            cr = g_biome_colors[id][0];
+            cg = g_biome_colors[id][1];
+            cb = g_biome_colors[id][2];
+            /* Fallback tint for newer biomes if unmapped in initBiomeColors */
+            if (cr == 0 && cg == 0 && cb == 0 && id != 0)
+            {
+                cr = 105; cg = 109; cb = 149;
+            }
+        }
+        size_t off = i * 4;
+        rgba[off] = cr;
+        rgba[off + 1] = cg;
+        rgba[off + 2] = cb;
+        rgba[off + 3] = 255;
+    }
+
+    free(cache);
+    return rgba;
+}
+
+const char *wasm_sample_biome(
+    const char *seed_str,
+    const char *version_str,
+    int block_x,
+    int block_z
+)
+{
+    int mc = 0;
+    if (ensure_biome_generator(seed_str, version_str, &mc) != 0)
+    {
+        return alloc_error_json("Invalid seed or version.");
+    }
+    int id = getBiomeAt(&g_biome_gen, 4, block_x >> 2, 16, block_z >> 2);
+    const char *bname = biome2str(mc, id);
+    if (!bname) bname = "unknown";
+    size_t len = strlen(bname) + 32;
+    char *buf = (char *)malloc(len);
+    if (buf)
+    {
+        snprintf(buf, len, "{\"biome\":\"%s\"}", bname);
+    }
+    return buf;
 }
 
 void wasm_free(char *ptr)

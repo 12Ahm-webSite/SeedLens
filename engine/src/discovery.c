@@ -209,3 +209,105 @@ int collect_discovered_structures_internal(
 
     return count;
 }
+
+int collect_nether_structures_internal(
+    uint64_t seed,
+    const VersionProfile *profile,
+    Pos spawn_pos,
+    SeedLensAnalysisResult *result
+)
+{
+    if (!profile || !result) return 0;
+
+    const int nether_radius = 1000; /* +-1000 Nether blocks = +-8000 Overworld blocks */
+    result->nether.search_radius_nether = nether_radius;
+    result->nether.total_found = 0;
+    result->nether.fortress_count = 0;
+    result->nether.bastion_count = 0;
+
+    Generator g;
+    setupGenerator(&g, profile->mc_enum, 0);
+    applySeed(&g, DIM_NETHER, seed);
+
+    double spawn_nx = (double)spawn_pos.x / 8.0;
+    double spawn_nz = (double)spawn_pos.z / 8.0;
+
+    const struct {
+        int type;
+        const char *name;
+    } targets[2] = {
+        { Fortress, "Nether Fortress" },
+        { Bastion, "Bastion Remnant" }
+    };
+
+    int count = 0;
+    for (int t = 0; t < 2; t++)
+    {
+        StructureConfig config;
+        if (!getStructureConfig(targets[t].type, profile->mc_enum, &config))
+        {
+            continue;
+        }
+        int region_range = (nether_radius / (config.regionSize * 16)) + 2;
+
+        for (int rz = -region_range; rz <= region_range; rz++)
+        {
+            for (int rx = -region_range; rx <= region_range; rx++)
+            {
+                Pos pos;
+                if (!getStructurePos(targets[t].type, profile->mc_enum, seed, rx, rz, &pos))
+                {
+                    continue;
+                }
+                if (pos.x < -nether_radius || pos.x > nether_radius ||
+                    pos.z < -nether_radius || pos.z > nether_radius)
+                {
+                    continue;
+                }
+                if (!isViableStructurePos(targets[t].type, &g, pos.x, pos.z, 0))
+                {
+                    continue;
+                }
+                if (count >= 128)
+                {
+                    break;
+                }
+
+                result->nether.structures[count].type = targets[t].type;
+                result->nether.structures[count].name = targets[t].name;
+                result->nether.structures[count].x = pos.x;
+                result->nether.structures[count].z = pos.z;
+                result->nether.structures[count].overworld_x = pos.x * 8;
+                result->nether.structures[count].overworld_z = pos.z * 8;
+                result->nether.structures[count].distance_to_origin =
+                    sqrt((double)pos.x * pos.x + (double)pos.z * pos.z);
+                result->nether.structures[count].distance_to_spawn_portal =
+                    distance_xy((double)pos.x, (double)pos.z, spawn_nx, spawn_nz);
+
+                if (targets[t].type == Fortress) result->nether.fortress_count++;
+                else if (targets[t].type == Bastion) result->nether.bastion_count++;
+                count++;
+            }
+            if (count >= 128) break;
+        }
+        if (count >= 128) break;
+    }
+
+    /* Sort nearest to spawn portal first */
+    for (int i = 0; i < count - 1; i++)
+    {
+        for (int j = i + 1; j < count; j++)
+        {
+            if (result->nether.structures[j].distance_to_spawn_portal <
+                result->nether.structures[i].distance_to_spawn_portal)
+            {
+                __typeof__(result->nether.structures[0]) tmp = result->nether.structures[i];
+                result->nether.structures[i] = result->nether.structures[j];
+                result->nether.structures[j] = tmp;
+            }
+        }
+    }
+
+    result->nether.total_found = count;
+    return count;
+}

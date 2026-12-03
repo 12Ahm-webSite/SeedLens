@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   X,
   Download,
@@ -14,6 +14,7 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import type { SeedLensResult } from '@/types/seedlens';
 import { resolveCanonicalSeedString } from '@/lib/validation';
+import { useAccessibleModal } from '@/hooks/useAccessibleModal';
 
 interface WaypointsModalProps {
   isOpen: boolean;
@@ -29,6 +30,9 @@ export default function WaypointsModal({
   const { t, locale } = useLanguage();
   const [activeTab, setActiveTab] = useState<'xaero' | 'journeymap'>('xaero');
   const [copied, setCopied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useAccessibleModal(isOpen, onClose, dialogRef);
 
   if (!isOpen) return null;
 
@@ -213,8 +217,18 @@ export default function WaypointsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="relative w-full max-w-2xl bg-[#D0D0D0] dark:bg-[#1E1F22] border-t-4 border-l-4 border-white/30 border-b-4 border-r-4 border-black/40 shadow-2xl flex flex-col max-h-[90vh]">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        className="relative w-full max-w-2xl bg-[#D0D0D0] dark:bg-[#1E1F22] border-t-4 border-l-4 border-white/30 border-b-4 border-r-4 border-black/40 shadow-2xl flex flex-col max-h-[90vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Modal Header */}
         <div className="flex items-center justify-between p-4 bg-[#866043] text-white border-b-2 border-[#4E3523]">
           <div className="flex items-center gap-2">
@@ -227,7 +241,7 @@ export default function WaypointsModal({
             type="button"
             onClick={onClose}
             className="p-1 text-white/80 hover:text-white hover:bg-black/20 rounded cursor-pointer"
-            aria-label="Close"
+            aria-label={t.close}
           >
             <X className="w-5 h-5" />
           </button>

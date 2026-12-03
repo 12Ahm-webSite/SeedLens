@@ -23,8 +23,8 @@ export async function generateMetadata({
     : 'SeedLens — مكتشف ومحلل بذور ماين كرافت | Minecraft Seed Intelligence';
 
   const description = isEn
-    ? 'High-performance Minecraft seed intelligence and GIS analyzer powered by a deterministic C99 biomes engine with 64-bit Bedrock & Java parity.'
-    : 'محرك استكشاف التجمعات الهيكلية والعواصم التجارية والمدن القديمة وغرف المحاكمة في ماين كرافت عبر محاكاة تضاريس قطعية وتكافؤ 64-بت للبيدروك والجافا.';
+    ? 'High-performance Minecraft Java Edition seed intelligence and GIS analyzer (1.18.2–1.21.4) powered by a deterministic C99/Cubiomes engine.'
+    : 'محرك استكشاف التجمعات الهيكلية والعواصم التجارية والمدن القديمة وغرف المحاكمة في ماين كرافت جافا (1.18.2–1.21.4) عبر محرك Cubiomes القطعي 64-بت.';
 
   return {
     title: {
@@ -47,6 +47,14 @@ export async function generateMetadata({
       locale: isEn ? 'en_US' : 'ar_AR',
       alternateLocale: isEn ? ['ar_AR'] : ['en_US'],
       type: 'website',
+      images: [
+        {
+          url: '/previews/landmarks/cherry_caldera.webp',
+          width: 1200,
+          height: 675,
+          alt: 'SeedLens Minecraft Seed Intelligence',
+        },
+      ],
     },
     twitter: {
       card: 'summary_large_image',

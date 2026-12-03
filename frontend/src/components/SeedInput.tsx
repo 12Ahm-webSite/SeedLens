@@ -142,26 +142,31 @@ export default function SeedInput({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
           {/* Input Well: Seed Value */}
           <div className="lg:col-span-5 flex flex-col gap-1">
-            <label className="font-mc-mono text-[11px] text-[#333333] dark:text-[#CBD5E1] font-bold uppercase flex items-center justify-between">
+            <label
+              htmlFor="seed-input"
+              className="font-mc-heading text-[11px] text-[#333333] dark:text-[#CBD5E1] font-bold flex items-center justify-between gap-2"
+            >
               <span>{t.seedLabel} / {locale === 'ar' ? 'كلمة مفتاحية' : 'Keyphrase'}</span>
-              <span className="text-[#5B8731] font-bold">
+              <span className="text-[#3D5E1F] dark:text-[#89BD44] font-bold">
                 {locale === 'ar' ? 'محرك Java 64-بت قطعي (Cubiomes)' : 'JAVA 64-BIT DETERMINISTIC'}
               </span>
             </label>
-            <div className="relative flex items-center mc-slot px-3 py-2">
-              <span className="font-mc-mono text-[#FADB44] font-bold me-2 select-none text-base">
+            <div className="relative flex items-center mc-slot px-3 py-1.5 min-h-[44px]">
+              <span className="font-mc-mono text-[#FADB44] font-bold me-2 select-none text-base shrink-0">
                 #
               </span>
               <input
+                id="seed-input"
+                name="seed"
                 type="text"
                 value={seed}
                 onChange={(e) => handleInputChange(e.target.value)}
                 disabled={isLoading}
                 placeholder={t.inputPlaceholder}
-                className="w-full bg-transparent text-[#FFFFFF] font-mc-mono text-sm font-semibold focus:outline-none placeholder-[#B0B0B0]"
-                dir="ltr"
+                className="min-w-0 flex-1 bg-transparent text-[#FFFFFF] font-mc-mono text-sm font-semibold placeholder-[#CBD5E1] truncate"
+                dir={seed ? 'ltr' : dir}
               />
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5 shrink-0">
                 {seed && !isLoading && (
                   <button
                     type="button"
@@ -170,8 +175,9 @@ export default function SeedInput({
                       setTextConversionNote(null);
                       setClientError(null);
                     }}
-                    className="p-1 text-[#E0E0E0] hover:text-[#E03B24] cursor-pointer"
+                    className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#E0E0E0] hover:text-[#E03B24] cursor-pointer"
                     title={t.clearInput}
+                    aria-label={t.clearInput}
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -180,16 +186,18 @@ export default function SeedInput({
                   type="button"
                   onClick={handleRandomize}
                   disabled={isLoading}
-                  className="p-1 text-[#E0E0E0] hover:text-[#FADB44] transition-colors cursor-pointer"
+                  className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#E0E0E0] hover:text-[#FADB44] transition-colors cursor-pointer"
                   title={locale === 'ar' ? 'بذرة عشوائية' : 'Random Seed'}
+                  aria-label={locale === 'ar' ? 'بذرة عشوائية' : 'Random Seed'}
                 >
                   <Dices className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="p-1 text-[#E0E0E0] hover:text-[#17B85E] transition-colors cursor-pointer"
+                  className="p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#E0E0E0] hover:text-[#17B85E] transition-colors cursor-pointer"
                   title={locale === 'ar' ? 'نسخ البذرة' : 'Copy Seed'}
+                  aria-label={locale === 'ar' ? 'نسخ البذرة' : 'Copy Seed'}
                 >
                   {copied ? <Check className="w-4 h-4 text-[#17B85E]" /> : <Copy className="w-4 h-4" />}
                 </button>
@@ -199,9 +207,12 @@ export default function SeedInput({
 
           {/* Version & Edition Selector */}
           <div className="lg:col-span-4 flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <label className="font-mc-mono text-[11px] text-[#333333] dark:text-[#CBD5E1] font-bold uppercase flex items-center gap-1.5">
-                <span className="w-2 h-2 bg-[#5B8731]"></span>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="version-select"
+                className="font-mc-heading text-[11px] text-[#333333] dark:text-[#CBD5E1] font-bold flex items-center gap-1.5"
+              >
+                <span className="w-2 h-2 bg-[#4A7225]"></span>
                 <span>{t.versionLabel} {locale === 'ar' ? 'المولّد' : 'Generator'}</span>
               </label>
 
@@ -210,9 +221,9 @@ export default function SeedInput({
                 <button
                   type="button"
                   onClick={() => onEditionChange && onEditionChange('java')}
-                  className={`px-2 py-0.5 font-mc-mono text-[10px] font-bold transition-all cursor-pointer ${edition === 'java'
-                    ? 'bg-[#5B8731] text-white shadow-[1px_1px_0_#2A4413]'
-                    : 'text-[#94A3B8] hover:text-[#FFFFFF]'
+                  className={`px-2 py-1 min-h-[32px] font-mc-mono text-[10px] font-bold transition-all cursor-pointer ${edition === 'java'
+                    ? 'bg-[#4A7225] text-white shadow-[1px_1px_0_#2A4413]'
+                    : 'text-[#CBD5E1] hover:text-[#FFFFFF]'
                     }`}
                 >
                   ☕ Java
@@ -221,7 +232,7 @@ export default function SeedInput({
                   type="button"
                   disabled
                   aria-disabled="true"
-                  className="px-2 py-0.5 font-mc-mono text-[10px] font-bold text-[#64748B] opacity-55 cursor-not-allowed line-through"
+                  className="px-2 py-1 min-h-[32px] font-mc-mono text-[10px] font-bold text-[#94A3B8] opacity-65 cursor-not-allowed line-through"
                   title={locale === 'ar'
                     ? 'غير مدعوم حالياً: المحرك يحسب بذور Java فقط بدقة ولا يدعي حساب هياكل أو نقاط بدء Bedrock.'
                     : 'Unsupported: SeedLens Cubiomes engine verifies Java Edition only.'}
@@ -231,12 +242,14 @@ export default function SeedInput({
               </div>
             </div>
 
-            <div className="relative mc-slot px-3 py-2">
+            <div className="relative mc-slot px-3 py-1.5 min-h-[44px] flex items-center">
               <select
+                id="version-select"
+                name="version"
                 value={selectedVersion}
                 onChange={(e) => onVersionChange(e.target.value)}
                 disabled={isLoading}
-                className="w-full bg-transparent text-[#FFFFFF] font-mc-mono text-xs font-semibold focus:outline-none cursor-pointer"
+                className="w-full min-h-[28px] bg-transparent text-[#FFFFFF] font-mc-mono text-xs font-semibold cursor-pointer"
               >
                 {SUPPORTED_VERSIONS.map((v) => (
                   <option key={v} value={v} className="bg-[#4A4A4A] dark:bg-[#1E2128] text-[#FFFFFF]">

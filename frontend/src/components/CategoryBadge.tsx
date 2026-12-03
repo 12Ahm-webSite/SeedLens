@@ -39,7 +39,7 @@ export function getCategoryStyle(category: string): CategoryStyle {
         label: category,
         icon: Store,
         badgeClass:
-          'bg-[#5B8731] border-t border-l border-[#89BD44] border-b border-r border-[#2A4413] text-[#FFFFFF] shadow-[1px_1px_0_#000]',
+          'bg-[#4A7225] border-t border-l border-[#89BD44] border-b border-r border-[#2A4413] text-[#FFFFFF] shadow-[1px_1px_0_#000]',
         textClass: 'text-[#17B85E]',
       };
     case 'Abyssal Hub':
@@ -47,7 +47,7 @@ export function getCategoryStyle(category: string): CategoryStyle {
         label: category,
         icon: Compass,
         badgeClass:
-          'bg-[#2CBAA8] border-t border-l border-[#5EE2D0] border-b border-r border-[#166E63] text-[#FFFFFF] shadow-[1px_1px_0_#000]',
+          'bg-[#0F766E] border-t border-l border-[#5EE2D0] border-b border-r border-[#0B4F4A] text-[#FFFFFF] shadow-[1px_1px_0_#000]',
         textClass: 'text-[#2CBAA8]',
       };
     case 'Spawn Outpost':
@@ -55,7 +55,7 @@ export function getCategoryStyle(category: string): CategoryStyle {
         label: category,
         icon: Flag,
         badgeClass:
-          'bg-[#E03B24] border-t border-l border-[#F06C59] border-b border-r border-[#7A1E11] text-[#FFFFFF] shadow-[1px_1px_0_#000]',
+          'bg-[#C82A14] border-t border-l border-[#F06C59] border-b border-r border-[#7A1E11] text-[#FFFFFF] shadow-[1px_1px_0_#000]',
         textClass: 'text-[#E03B24]',
       };
     case 'Dense Multi':
@@ -63,7 +63,7 @@ export function getCategoryStyle(category: string): CategoryStyle {
         label: category,
         icon: Layers,
         badgeClass:
-          'bg-[#866043] border-t border-l border-[#A87954] border-b border-r border-[#4E3523] text-[#FADB44] shadow-[1px_1px_0_#000]',
+          'bg-[#5E4325] border-t border-l border-[#A87954] border-b border-r border-[#382414] text-[#FADB44] shadow-[1px_1px_0_#000]',
         textClass: 'text-[#D49B1E]',
       };
     default:

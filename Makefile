@@ -53,8 +53,8 @@ wasm: $(ENGINE_SRCS) $(CUBIOMES_SRCS)
 		-sMODULARIZE=1 -sEXPORT_NAME=SeedLensWasmModule \
 		-sENVIRONMENT=web,worker,node \
 		-sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=160MB -sSTACK_SIZE=2MB \
-		-sEXPORTED_FUNCTIONS='["_wasm_analyze","_wasm_find","_wasm_free","_malloc","_free"]' \
-		-sEXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString"]'
+		-sEXPORTED_FUNCTIONS='["_wasm_analyze","_wasm_find","_wasm_render_biome_tile","_wasm_sample_biome","_wasm_free","_malloc","_free"]' \
+		-sEXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","HEAPU8"]'
 
 test: $(TARGET)
 	@bash tests/test_cli.sh

@@ -1,6 +1,5 @@
-import communitySeedsData from '@/data/community_seeds.json';
 import { analyzeSeed, findDreamSeed } from '@/lib/api';
-import { DEFAULT_VERSION, VERIFIED_FALLBACK_SEEDS, getVersionFeatures, validateVersion } from '@/lib/validation';
+import { DEFAULT_VERSION, generateRandomSeed64, getVersionFeatures, validateVersion } from '@/lib/validation';
 import type { AnalyzeSuccessResponse, PlaystylePresetId, WishlistQuery } from '@/types/seedlens';
 
 export type MinecraftEdition = 'java' | 'bedrock';
@@ -766,69 +765,103 @@ export function evaluateSeedAgainstCriteria(
   };
 }
 
-const REFERENCE_SEEDS = [
-  '123456789',
-  '3157904808983429590',
-  '2026',
-  '739208174635920481',
-  '416665323',
-  '202620262026202626',
-  '-1467692750553100038',
-  '1844674407370955161',
-  '100001081160328852',
-  '5385',
-  '107038380838084',
-  '1063292329569040459',
-];
+const STRUCTURE_TO_WASM_CATEGORY: Partial<Record<SupportedStructureId, string>> = {
+  'Trial Chambers': 'trial_or_abyssal',
+  'Ancient City': 'abyssal_hub',
+  Village: 'trading_metropolis',
+  'Woodland Mansion': 'woodland_mansion',
+  'Desert Pyramid': 'desert_pyramid',
+  'Jungle Temple': 'jungle_temple',
+  'Pillager Outpost': 'pillager_outpost',
+  'Ocean Monument': 'ocean_monument',
+  Shipwreck: 'shipwreck',
+  'Trail Ruins': 'trail_ruins',
+};
 
 export async function executeSmartSeedSearch(
   criteria: ParsedSearchCriteria,
-  onProgress?: (checked: number, total: number, currentSeed: string) => void,
+  onProgress?: (checked: number, total: number, currentSeed: string, engineScanned?: number) => void,
   signal?: AbortSignal
 ): Promise<{ results: SmartSearchCandidateResult[]; seedsScanned: number; elapsedMs: number }> {
   const t0 = performance.now();
   const candidatePool: string[] = [];
+  const seen = new Set<string>();
   const pushUnique = (s: string) => {
-    if (s && !candidatePool.includes(s)) candidatePool.push(s);
+    if (s && !seen.has(s)) {
+      seen.add(s);
+      candidatePool.push(s);
+    }
   };
 
-  // 1. Live fast C/WASM scan for fresh randomized candidate(s) matching primary preset/landmark
-  const wishlistQuery: WishlistQuery = {
-    playstylePreset: criteria.presetHint,
-    landmarkType: criteria.biomes[0] === 'cherry_grove' ? 'cherry_caldera' : criteria.biomes[0] || 'any',
-    clusterCategory: criteria.structures.some((s) => s.type === 'Trial Chambers')
-      ? 'trial_or_abyssal'
-      : criteria.structures.some((s) => s.type === 'Village')
-        ? 'trading_metropolis'
-        : 'any',
-    anomalyCategory: criteria.wantsAnomaly ? 'any' : undefined,
-    maxSpawnDistance: criteria.maxDistance,
-    version: criteria.version,
-  };
+  let engineSeedsScanned = 0;
+  const fastPasses = 6;
+  const jitter = Math.abs(Number(BigInt(generateRandomSeed64()) % BigInt(9)));
+  const deepBudget = 16 + jitter; // 16..24 fresh random candidates per search
 
-  // Run up to 3 fast C/WASM dream-seed scans to increase odds of tight co-location
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // 1. Multi-pass randomized C/WASM scans rotating across user-selected structures & biomes
+  for (let attempt = 0; attempt < fastPasses; attempt++) {
     if (signal?.aborted) break;
+    const rotatedStruct =
+      criteria.structures.length > 0
+        ? criteria.structures[attempt % criteria.structures.length].type
+        : undefined;
+    const rotatedBiome =
+      criteria.biomes.length > 0
+        ? criteria.biomes[attempt % criteria.biomes.length]
+        : undefined;
+
+    const clusterCategory =
+      (rotatedStruct && STRUCTURE_TO_WASM_CATEGORY[rotatedStruct]) || 'any';
+    const landmarkType =
+      rotatedBiome === 'cherry_grove' ? 'cherry_caldera' : rotatedBiome || 'any';
+
+    const nonGlitchPreset =
+      criteria.presetHint === 'glitch_hunter' ? undefined : criteria.presetHint;
+
+    const wishlistQuery: WishlistQuery = {
+      playstylePreset: nonGlitchPreset,
+      landmarkType,
+      clusterCategory,
+      maxSpawnDistance: criteria.maxDistance,
+      version: criteria.version,
+    };
+
+    onProgress?.(
+      attempt + 1,
+      fastPasses + deepBudget,
+      generateRandomSeed64(),
+      engineSeedsScanned
+    );
+
     try {
       const fastMatch = await findDreamSeed(wishlistQuery);
+      engineSeedsScanned += Math.max(1, fastMatch?.seedsEvaluatedCount || 0);
       if (fastMatch?.seed) pushUnique(fastMatch.seed);
     } catch {
-      // Non-blocking: proceed with verified pool + fallback seeds
+      // Non-blocking: continue scanning fresh random 64-bit seeds
     }
   }
 
-  for (const item of communitySeedsData) pushUnique(item.seed);
-  for (const s of Object.values(VERIFIED_FALLBACK_SEEDS)) pushUnique(s);
-  for (const s of REFERENCE_SEEDS) pushUnique(s);
+  // 2. Fill remaining deep-verification slots with fresh cryptographic 64-bit random seeds
+  while (candidatePool.length < deepBudget) {
+    pushUnique(generateRandomSeed64());
+  }
 
-  const maxToAnalyze = Math.min(candidatePool.length, 18);
+  const totalSteps = fastPasses + candidatePool.length;
   const evaluated: SmartSearchCandidateResult[] = [];
   let exactCount = 0;
+  let deepEvaluated = 0;
 
-  for (let i = 0; i < maxToAnalyze; i++) {
+  for (let i = 0; i < candidatePool.length; i++) {
     if (signal?.aborted) break;
     const candidateSeed = candidatePool[i];
-    onProgress?.(i + 1, maxToAnalyze, candidateSeed);
+    deepEvaluated++;
+    onProgress?.(
+      fastPasses + i + 1,
+      totalSteps,
+      candidateSeed,
+      engineSeedsScanned + deepEvaluated
+    );
     try {
       const analysis = await analyzeSeed({ seed: candidateSeed, version: criteria.version });
       const scored = evaluateSeedAgainstCriteria(analysis, criteria);
@@ -836,9 +869,33 @@ export async function executeSmartSeedSearch(
         evaluated.push(scored);
         if (scored.matchTier === 'Exact Match') exactCount++;
       }
-      if (exactCount >= 2 && i >= 6) break;
+      if (exactCount >= 3 && i >= 9) break;
     } catch {
       // Skip failing candidate cleanly
+    }
+  }
+
+  // Safety net only when anomaly mode is requested and random scans hit 0 strong anomaly seeds
+  if (
+    criteria.wantsAnomaly &&
+    evaluated.every((r) => r.matchTier === 'Partial Match') &&
+    !signal?.aborted
+  ) {
+    try {
+      const anomalyMatch = await findDreamSeed({
+        playstylePreset: 'glitch_hunter',
+        anomalyCategory: 'any',
+        version: criteria.version,
+      });
+      engineSeedsScanned += Math.max(1, anomalyMatch?.seedsEvaluatedCount || 0);
+      if (anomalyMatch?.seed && !seen.has(anomalyMatch.seed)) {
+        deepEvaluated++;
+        const analysis = await analyzeSeed({ seed: anomalyMatch.seed, version: criteria.version });
+        const scored = evaluateSeedAgainstCriteria(analysis, criteria);
+        if (scored.matchPercent > 0) evaluated.push(scored);
+      }
+    } catch {
+      // Ignore fallback error
     }
   }
 
@@ -854,7 +911,7 @@ export async function executeSmartSeedSearch(
 
   return {
     results: evaluated.slice(0, 5),
-    seedsScanned: maxToAnalyze,
+    seedsScanned: engineSeedsScanned + deepEvaluated,
     elapsedMs: Math.round(performance.now() - t0),
   };
 }

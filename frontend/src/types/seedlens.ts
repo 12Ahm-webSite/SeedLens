@@ -174,6 +174,24 @@ export interface AnomaliesSummary {
   items: WorldgenAnomaly[];
 }
 
+export interface NetherStructure {
+  type: 'Nether Fortress' | 'Bastion Remnant' | string;
+  x: number;
+  z: number;
+  overworld_x: number;
+  overworld_z: number;
+  distance_to_origin: number;
+  distance_to_spawn_portal: number;
+}
+
+export interface NetherResult {
+  total_found: number;
+  fortress_count: number;
+  bastion_count: number;
+  search_radius_nether: number;
+  structures: NetherStructure[];
+}
+
 export interface SeedLensResult {
   schema_version?: number;
   seed: number | string;
@@ -186,6 +204,7 @@ export interface SeedLensResult {
   discovery?: DiscoverySummary;
   landmarks?: LandmarksSummary;
   anomalies?: AnomaliesSummary;
+  nether?: NetherResult;
   interpreted_seed?: string;
 }
 

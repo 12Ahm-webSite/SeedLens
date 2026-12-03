@@ -15,6 +15,7 @@ import { getStructureMetadata } from '@/components/StructureBadge';
 import { Compass } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { MinecraftTerrainEngine, TerrainPoint } from '@/lib/minecraftTerrain';
+import { renderBiomeTileWasm, sampleBiomeWasm } from '@/lib/wasmEngine';
 import { getHoverCardBanner } from '@/lib/hoverCardBanners';
 import { getFeatureScreenshot } from '@/lib/previews';
 
@@ -303,6 +304,11 @@ export default function SeedMapInner({
   const [showLegend, setShowLegend] = useState(false);
   const [cursorCoords, setCursorCoords] = useState<{ x: number; z: number } | null>(null);
   const [hoveredPoint, setHoveredPoint] = useState<TerrainPoint | null>(null);
+  const [liveBiomeName, setLiveBiomeName] = useState<string | null>(null);
+  const [jumpX, setJumpX] = useState<string>('');
+  const [jumpZ, setJumpZ] = useState<string>('');
+  const customPinRef = useRef<L.Marker | null>(null);
+  const clusterVisualsRef = useRef<Map<number, { circle: L.Circle; marker: L.Marker }>>(new Map());
 
   // Initialize Minecraft procedural terrain engine with seed
   const terrainEngine = useMemo(() => {
@@ -316,6 +322,8 @@ export default function SeedMapInner({
     // Create Leaflet map with CRS.Simple
     const map = L.map(mapContainerRef.current, {
       crs: L.CRS.Simple,
+      center: [0, 0],
+      zoom: -3,
       minZoom: -4,
       maxZoom: 2,
       zoomControl: false,
@@ -329,7 +337,9 @@ export default function SeedMapInner({
       [-searchBounds.min_z, searchBounds.max_x],
     ];
 
-    // Procedural Minecraft Terrain & Biome GridLayer
+    let cancelled = false;
+
+    // Cubiomes WASM 1:4 Real Biome GridLayer (falls back to terrainEngine on error)
     const BiomeTileLayer = L.GridLayer.extend({
       createTile: function (
         coords: L.Coords,
@@ -339,8 +349,37 @@ export default function SeedMapInner({
         const size = this.getTileSize();
         tile.width = size.x;
         tile.height = size.y;
-        terrainEngine.renderTile(tile, coords.x, coords.y, coords.z);
-        done(null, tile);
+        tile.style.imageRendering = 'pixelated';
+
+        const blocksPerTile = 256 / Math.pow(2, coords.z);
+        const cbScale = coords.z <= -4 ? 64 : coords.z <= -2 ? 16 : 4;
+        const sampleSize = coords.z === -3 || coords.z === -1 ? 128 : 64;
+        const rx = Math.floor((coords.x * blocksPerTile) / cbScale);
+        const rz = Math.floor((coords.y * blocksPerTile) / cbScale);
+
+        renderBiomeTileWasm(String(seed ?? '0'), version, cbScale, rx, rz, sampleSize)
+          .then((rgba) => {
+            if (cancelled) return;
+            const ctx = tile.getContext('2d');
+            const offscreen = document.createElement('canvas');
+            offscreen.width = sampleSize;
+            offscreen.height = sampleSize;
+            const offCtx = offscreen.getContext('2d');
+            if (ctx && offCtx) {
+              const imgData = offCtx.createImageData(sampleSize, sampleSize);
+              imgData.data.set(rgba);
+              offCtx.putImageData(imgData, 0, 0);
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(offscreen, 0, 0, sampleSize, sampleSize, 0, 0, tile.width, tile.height);
+            }
+            done(null, tile);
+          })
+          .catch(() => {
+            if (cancelled) return;
+            terrainEngine.renderTile(tile, coords.x, coords.y, coords.z);
+            done(null, tile);
+          });
+
         return tile;
       },
     });
@@ -353,6 +392,8 @@ export default function SeedMapInner({
         [-searchBounds.min_z, searchBounds.max_x],
       ],
       tileSize: 256,
+      minZoom: -4,
+      maxZoom: 2,
       maxNativeZoom: 0,
       minNativeZoom: -4,
       zIndex: 1,
@@ -383,7 +424,7 @@ export default function SeedMapInner({
           html: `<div style="font-family:monospace; font-size:10px; font-weight:bold; color:#222; background:#C6C6C6; padding:1px 4px; border:1px solid #555; box-shadow:1px 1px 0 #000; white-space:nowrap;" dir="ltr">X: ${x}</div>`,
           iconAnchor: [24, -4],
         });
-        L.marker([-searchBounds.max_z + 180, x], { icon: xIcon, interactive: false }).addTo(map);
+        L.marker([-searchBounds.max_z + 180, x], { icon: xIcon, interactive: false, keyboard: false }).addTo(map);
       }
     }
 
@@ -408,7 +449,7 @@ export default function SeedMapInner({
           html: `<div style="font-family:monospace; font-size:10px; font-weight:bold; color:#222; background:#C6C6C6; padding:1px 4px; border:1px solid #555; box-shadow:1px 1px 0 #000; white-space:nowrap;" dir="ltr">Z: ${z}</div>`,
           iconAnchor: [-4, 8],
         });
-        L.marker([-z, searchBounds.min_x + 180], { icon: zIcon, interactive: false }).addTo(map);
+        L.marker([-z, searchBounds.min_x + 180], { icon: zIcon, interactive: false, keyboard: false }).addTo(map);
       }
     }
 
@@ -438,7 +479,7 @@ export default function SeedMapInner({
       iconAnchor: [30, 10],
     });
 
-    const originMarker = L.marker([0, 0], { icon: originIcon, zIndexOffset: 950 }).addTo(map);
+    const originMarker = L.marker([0, 0], { icon: originIcon, zIndexOffset: 950, title: t.mapOriginMarker || 'Origin (0, 0)' }).addTo(map);
     originMarker.bindPopup(`
       <div style="background:#C6C6C6; color:#1E1E1E; padding:8px 10px; font-family:monospace; font-size:11px; min-width:160px; border-top:2px solid #FFF; border-left:2px solid #FFF; border-right:2px solid #555; border-bottom:2px solid #555; box-shadow:1px 1px 0 #000;">
         <div style="font-weight:bold; font-size:12px; margin-bottom:4px; color:#374151;">
@@ -474,7 +515,7 @@ export default function SeedMapInner({
       iconAnchor: [34, 12],
     });
 
-    const spawnMarker = L.marker([spawnLat, spawnLng], { icon: spawnIcon, zIndexOffset: 1000 }).addTo(map);
+    const spawnMarker = L.marker([spawnLat, spawnLng], { icon: spawnIcon, zIndexOffset: 1000, title: `${t.mapSpawnMarker || 'Spawn'} (${spX}, ${spZ})` }).addTo(map);
     spawnMarker.bindPopup(`
       <div style="background:#C6C6C6; color:#1E1E1E; padding:8px 10px; font-family:monospace; font-size:11px; min-width:160px; border-top:2px solid #FFF; border-left:2px solid #FFF; border-right:2px solid #555; border-bottom:2px solid #555; box-shadow:1px 1px 0 #000;">
         <div style="font-weight:bold; font-size:12px; margin-bottom:4px; color:#5B8731;">
@@ -486,17 +527,39 @@ export default function SeedMapInner({
       </div>
     `);
 
-    // Track mouse coordinates & sample live biome
+    // Track mouse coordinates & sample live biome (throttled to 1 update per animation frame)
+    let hoverRaf = 0;
+    let sampleSeq = 0;
+    let pendingLatLng: L.LatLng | null = null;
     map.on('mousemove', (e: L.LeafletMouseEvent) => {
-      const mc = latLngToMc(e.latlng.lat, e.latlng.lng);
-      setCursorCoords(mc);
-      const point = terrainEngine.sampleTerrain(mc.x, mc.z);
-      setHoveredPoint(point);
+      pendingLatLng = e.latlng;
+      if (hoverRaf) return;
+      hoverRaf = window.requestAnimationFrame(() => {
+        hoverRaf = 0;
+        if (!pendingLatLng) return;
+        const mc = latLngToMc(pendingLatLng.lat, pendingLatLng.lng);
+        setCursorCoords((prev) => (prev && prev.x === mc.x && prev.z === mc.z ? prev : mc));
+        const point = terrainEngine.sampleTerrain(mc.x, mc.z);
+        setHoveredPoint(point);
+        const seq = ++sampleSeq;
+        sampleBiomeWasm(String(seed ?? '0'), version, mc.x, mc.z).then((bName) => {
+          if (!cancelled && seq === sampleSeq && bName) {
+            setLiveBiomeName(bName);
+          }
+        });
+      });
     });
 
     map.on('mouseout', () => {
+      pendingLatLng = null;
+      sampleSeq++;
+      if (hoverRaf) {
+        window.cancelAnimationFrame(hoverRaf);
+        hoverRaf = 0;
+      }
       setCursorCoords(null);
       setHoveredPoint(null);
+      setLiveBiomeName(null);
     });
 
     // Initialize Layer Groups
@@ -504,18 +567,28 @@ export default function SeedMapInner({
     structureLayersRef.current = L.layerGroup().addTo(map);
     landmarksLayersRef.current = L.layerGroup().addTo(map);
 
-    // Fit view to bounds
-    map.fitBounds(bounds, { padding: [20, 20] });
+    // Fit view to bounds immediately and once flex layout settles
+    map.invalidateSize({ animate: false });
+    map.fitBounds(bounds, { padding: [20, 20], animate: false });
+    const rafId = window.requestAnimationFrame(() => {
+      if (!mapRef.current) return;
+      mapRef.current.invalidateSize({ animate: false });
+      mapRef.current.fitBounds(bounds, { padding: [20, 20], animate: false });
+    });
 
     return () => {
+      cancelled = true;
+      if (hoverRaf) window.cancelAnimationFrame(hoverRaf);
+      window.cancelAnimationFrame(rafId);
       map.remove();
       mapRef.current = null;
+      customPinRef.current = null;
       biomeLayerRef.current = null;
       clusterGroupLayersRef.current = null;
       structureLayersRef.current = null;
       landmarksLayersRef.current = null;
     };
-  }, [searchBounds, terrainEngine, t.mapSpawnMarker, t.mapOriginMarker, worldSpawn]);
+  }, [seed, version, searchBounds, terrainEngine, t.mapSpawnMarker, t.mapOriginMarker, worldSpawn?.x, worldSpawn?.z]);
 
   // Handle Biome Layer Toggle
   useEffect(() => {
@@ -578,6 +651,7 @@ export default function SeedMapInner({
     // Clear previous cluster layers
     clusterLayersRef.current.forEach((layer) => layer.remove());
     clusterLayersRef.current.clear();
+    clusterVisualsRef.current.clear();
 
     if (clusterGroupLayersRef.current) {
       clusterGroupLayersRef.current.clearLayers();
@@ -699,6 +773,7 @@ export default function SeedMapInner({
       } else {
         centerMarker.addTo(clusterGroup);
       }
+      clusterVisualsRef.current.set(cluster.id, { circle, marker: centerMarker });
 
       // Structure Markers inside this cluster
       cluster.structures.forEach((structure) => {
@@ -712,8 +787,8 @@ export default function SeedMapInner({
           tooltipAnchor: [0, -8],
         });
 
-        const structMarker = L.marker(structLatLng, { icon: structIcon, zIndexOffset: 600 });
         const structNameTranslated = translateStructure(structure.type);
+        const structMarker = L.marker(structLatLng, { icon: structIcon, zIndexOffset: 600, title: `${structNameTranslated} (${structure.x}, ${structure.z})` });
 
         // Version-Contextual Hover Tooltip Card
         const structBanner = buildHoverMedia(structure.type, version, edition === 'bedrock');
@@ -760,8 +835,8 @@ export default function SeedMapInner({
               Spawn Dist: ${structure.distance_to_spawn.toFixed(0)}m
             </div>
             <button
-              onclick="navigator.clipboard.writeText('/tp ${structure.x} ~ ${structure.z}')"
-              style="width:100%; background:#5B8731; color:#FFFFFF; border-top:2px solid #89BD44; border-left:2px solid #89BD44; border-right:2px solid #2A4413; border-bottom:2px solid #2A4413; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
+              onclick="navigator.clipboard.writeText('/tp ${structure.x} ~ ${structure.z}'); const b=this; const prev=b.textContent; b.textContent='${locale === 'ar' ? '✓ تم النسخ!' : '✓ Copied!'}'; setTimeout(()=>b.textContent=prev,1500);"
+              style="width:100%; background:#4A7225; color:#FFFFFF; border-top:2px solid #89BD44; border-left:2px solid #89BD44; border-right:2px solid #2A4413; border-bottom:2px solid #2A4413; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
             >
               Copy /tp ${structure.x} ~ ${structure.z}
             </button>
@@ -785,8 +860,8 @@ export default function SeedMapInner({
           iconAnchor: [11, 11],
           tooltipAnchor: [0, -8],
         });
-        const dsMarker = L.marker(dsLatLng, { icon: dsIcon, zIndexOffset: 500 });
         const nameTr = translateStructure(ds.type);
+        const dsMarker = L.marker(dsLatLng, { icon: dsIcon, zIndexOffset: 500, title: `${nameTr} (${ds.x}, ${ds.z})` });
         const statusNote = ds.viability_status === "terrain_validated" ? "Terrain Validated" : "Biome Viable";
 
         // Version-Contextual Hover Tooltip Card
@@ -834,7 +909,7 @@ export default function SeedMapInner({
               Spawn Dist: ${ds.distance_to_spawn.toFixed(0)}m
             </div>
             <button
-              onclick="navigator.clipboard.writeText('/tp ${ds.x} ~ ${ds.z}')"
+              onclick="navigator.clipboard.writeText('/tp ${ds.x} ~ ${ds.z}'); const b=this; const prev=b.textContent; b.textContent='${locale === 'ar' ? '✓ تم النسخ!' : '✓ Copied!'}'; setTimeout(()=>b.textContent=prev,1500);"
               style="width:100%; background:#2563EB; color:#FFFFFF; border-top:2px solid #60A5FA; border-left:2px solid #60A5FA; border-right:2px solid #1D4ED8; border-bottom:2px solid #1D4ED8; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
             >
               Copy /tp ${ds.x} ~ ${ds.z}
@@ -858,8 +933,8 @@ export default function SeedMapInner({
           iconAnchor: [12, 12],
           tooltipAnchor: [0, -9],
         });
-        const lmMarker = L.marker(lmLatLng, { icon: lmIcon, zIndexOffset: 650 });
         const nameText = locale === 'ar' ? lm.name_ar : lm.name_en;
+        const lmMarker = L.marker(lmLatLng, { icon: lmIcon, zIndexOffset: 650, title: `${nameText} (${lm.x}, ${lm.z})` });
         const descText = locale === 'ar' ? lm.description_ar : lm.description_en;
 
         lmMarker.on('click', () => {
@@ -933,8 +1008,8 @@ export default function SeedMapInner({
               <span>🏰 Build: ${lm.building_score}%</span>
             </div>
             <button
-              onclick="navigator.clipboard.writeText('${lm.teleport_command}')"
-              style="width:100%; background:#059669; color:#FFFFFF; border-top:2px solid #34D399; border-left:2px solid #34D399; border-right:2px solid #047857; border-bottom:2px solid #047857; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
+              onclick="navigator.clipboard.writeText('${lm.teleport_command}'); const b=this; const prev=b.textContent; b.textContent='${locale === 'ar' ? '✓ تم النسخ!' : '✓ Copied!'}'; setTimeout(()=>b.textContent=prev,1500);"
+              style="width:100%; background:#047857; color:#FFFFFF; border-top:2px solid #34D399; border-left:2px solid #34D399; border-right:2px solid #065F46; border-bottom:2px solid #065F46; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
             >
               Copy ${lm.teleport_command}
             </button>
@@ -972,7 +1047,7 @@ export default function SeedMapInner({
           iconAnchor: [13, 13],
         });
 
-        const anMarker = L.marker(mcToLatLng(an.x, an.z), { icon: anIcon, zIndexOffset: 2500 });
+        const anMarker = L.marker(mcToLatLng(an.x, an.z), { icon: anIcon, zIndexOffset: 2500, title: `${title} (${an.x}, ${an.z})` });
         anMarker.bindPopup(`
           <div style="font-family: inherit; font-size: 12px; color: #1E1E1E; padding: 2px; min-width: 200px;">
             <div style="font-weight: bold; color: #9333EA; font-size: 13px; margin-bottom: 2px; display: flex; align-items: center; gap: 4px;">
@@ -988,8 +1063,8 @@ export default function SeedMapInner({
               X: ${an.x} | Y: ${an.y} | Z: ${an.z}
             </div>
             <button
-              onclick="navigator.clipboard.writeText('${an.teleport_command}')"
-              style="width:100%; background:#9333EA; color:#FFFFFF; border-top:2px solid #C084FC; border-left:2px solid #C084FC; border-right:2px solid #581C87; border-bottom:2px solid #581C87; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
+              onclick="navigator.clipboard.writeText('${an.teleport_command}'); const b=this; const prev=b.textContent; b.textContent='${locale === 'ar' ? '✓ تم النسخ!' : '✓ Copied!'}'; setTimeout(()=>b.textContent=prev,1500);"
+              style="width:100%; background:#7E22CE; color:#FFFFFF; border-top:2px solid #C084FC; border-left:2px solid #C084FC; border-right:2px solid #581C87; border-bottom:2px solid #581C87; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
             >
               Copy ${an.teleport_command}
             </button>
@@ -1000,7 +1075,31 @@ export default function SeedMapInner({
         }
       });
     }
-  }, [clusters, discovery, landmarks, anomalies, selectedClusterId, onSelectCluster, onSelectLandmark, locale, t, translateCategory, translateStructure, version, edition]);
+  }, [clusters, discovery, landmarks, anomalies, onSelectCluster, onSelectLandmark, locale, t, translateCategory, translateStructure, version, edition]);
+
+  // Update only selected cluster highlight without tearing down 400+ map markers
+  useEffect(() => {
+    clusterVisualsRef.current.forEach(({ circle, marker }, id) => {
+      const isSelected = selectedClusterId === id;
+      circle.setStyle({
+        color: isSelected ? '#5B8731' : '#855E42',
+        weight: isSelected ? 3 : 1.5,
+        dashArray: isSelected ? undefined : '5, 4',
+        fillColor: isSelected ? '#5B8731' : '#C49A6C',
+        fillOpacity: isSelected ? 0.28 : 0.12,
+      });
+      marker.setZIndexOffset(isSelected ? 800 : 500);
+      marker.setIcon(
+        L.divIcon({
+          className: 'cluster-center-icon',
+          html: `<div style="display:flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 5px;background:${isSelected ? '#4A7225' : '#5E4325'};color:${isSelected ? '#FFFFFF' : '#FADB44'};border-top:1.5px solid ${isSelected ? '#89BD44' : '#A87954'};border-left:1.5px solid ${isSelected ? '#89BD44' : '#A87954'};border-right:1.5px solid ${isSelected ? '#2A4413' : '#382414'};border-bottom:1.5px solid ${isSelected ? '#2A4413' : '#382414'};font-size:10px;font-weight:bold;font-family:monospace;box-shadow:1px 1px 0 #000;cursor:pointer;">#${id}</div>`,
+          iconSize: [30, 22],
+          iconAnchor: [15, 11],
+          tooltipAnchor: [0, -8],
+        })
+      );
+    });
+  }, [selectedClusterId]);
 
   // Center on selected cluster when it changes
   useEffect(() => {
@@ -1046,6 +1145,48 @@ export default function SeedMapInner({
   const handleZoom = (delta: number) => {
     if (!mapRef.current) return;
     mapRef.current.setZoom(mapRef.current.getZoom() + delta);
+  };
+
+  const handleJumpToCoords = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mapRef.current) return;
+    const xVal = Number.parseInt(jumpX.trim(), 10);
+    const zVal = Number.parseInt(jumpZ.trim(), 10);
+    if (!Number.isFinite(xVal) || !Number.isFinite(zVal)) return;
+
+    if (customPinRef.current) {
+      customPinRef.current.remove();
+    }
+
+    const pinIcon = L.divIcon({
+      className: 'custom-user-pin',
+      html: `<div style="display:flex;flex-direction:column;align-items:center;"><div style="width:24px;height:24px;background:#EF4444;border:2px solid #FFFFFF;box-shadow:1px 1px 0 #000;display:flex;align-items:center;justify-content:center;color:#FFF;font-size:12px;font-weight:bold;">📍</div><div style="margin-top:2px;padding:1px 4px;background:#1E1E1E;color:#FADB44;font-family:monospace;font-size:9px;font-weight:bold;border:1px solid #000;white-space:nowrap;">[${xVal}, ${zVal}]</div></div>`,
+      iconSize: [64, 40],
+      iconAnchor: [32, 12],
+    });
+
+    const nx = Math.floor(xVal / 8);
+    const nz = Math.floor(zVal / 8);
+    const marker = L.marker([-zVal, xVal], {
+      icon: pinIcon,
+      zIndexOffset: 3000,
+      title: `${locale === 'ar' ? 'إحداثياتك' : 'Your Location'} (${xVal}, ${zVal})`,
+    }).addTo(mapRef.current);
+
+    marker.bindPopup(`
+      <div style="background:#C6C6C6; color:#1E1E1E; padding:8px 10px; font-family:monospace; font-size:11px; min-width:190px; border-top:2px solid #FFF; border-left:2px solid #FFF; border-right:2px solid #555; border-bottom:2px solid #555;">
+        <div style="font-weight:bold; color:#DC2626; margin-bottom:4px;">📍 ${locale === 'ar' ? 'إحداثياتك المحددة' : 'Custom Coordinates'}</div>
+        <div style="background:#595959; color:#FFF; padding:3px 6px; margin-bottom:4px; font-weight:bold;" dir="ltr">Overworld: X: ${xVal} | Z: ${zVal}</div>
+        <div style="color:#333; font-size:10px; margin-bottom:6px; font-weight:bold;" dir="ltr">🔥 Nether Portal: X: ${nx} | Z: ${nz}</div>
+        <button
+          onclick="navigator.clipboard.writeText('/tp ${xVal} ~ ${zVal}'); const b=this; const prev=b.textContent; b.textContent='${locale === 'ar' ? '✓ تم النسخ!' : '✓ Copied!'}'; setTimeout(()=>b.textContent=prev,1500);"
+          style="width:100%; background:#4A7225; color:#FFFFFF; border-top:2px solid #89BD44; border-left:2px solid #89BD44; border-right:2px solid #2A4413; border-bottom:2px solid #2A4413; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold;"
+        >Copy /tp ${xVal} ~ ${zVal}</button>
+      </div>
+    `);
+    customPinRef.current = marker;
+    mapRef.current.flyTo([-zVal, xVal], 0, { duration: 0.7 });
+    marker.openPopup();
   };
 
   return (
@@ -1125,15 +1266,43 @@ export default function SeedMapInner({
           >
             {showLegend ? (locale === 'ar' ? 'إخفاء الدليل' : 'Hide Legend') : (locale === 'ar' ? 'الدليل' : 'Legend')}
           </button>
+
+          <form onSubmit={handleJumpToCoords} className="flex items-center gap-1 ms-1" dir="ltr">
+            <input
+              type="number"
+              name="jump-x"
+              value={jumpX}
+              onChange={(e) => setJumpX(e.target.value)}
+              placeholder="X"
+              aria-label={locale === 'ar' ? 'إحداثي X على الخريطة' : 'Map Jump X Coordinate'}
+              className="w-16 px-1.5 py-0.5 mc-slot text-[#FFFFFF] placeholder-[#CBD5E1] font-mc-mono text-[11px] font-bold"
+            />
+            <input
+              type="number"
+              name="jump-z"
+              value={jumpZ}
+              onChange={(e) => setJumpZ(e.target.value)}
+              placeholder="Z"
+              aria-label={locale === 'ar' ? 'إحداثي Z على الخريطة' : 'Map Jump Z Coordinate'}
+              className="w-16 px-1.5 py-0.5 mc-slot text-[#FFFFFF] placeholder-[#CBD5E1] font-mc-mono text-[11px] font-bold"
+            />
+            <button
+              type="submit"
+              className="px-2 py-0.5 mc-btn-green font-mc-mono text-[11px] font-bold cursor-pointer"
+              title={locale === 'ar' ? 'الانتقال إلى الإحداثيات' : 'Go to coordinates'}
+            >
+              {locale === 'ar' ? 'انتقال' : 'Go'}
+            </button>
+          </form>
         </div>
       </div>
 
       {/* Map Viewport with Parchment Tone */}
       <div className="relative w-full flex-1 min-h-[360px] my-1.5 overflow-hidden bg-[#E5D7B5] border-2 border-[#A49272] shadow-[inset_0_0_24px_rgba(110,80,40,0.25)]">
-        {/* Stylized Preview Disclaimer Badge */}
-        <div className="absolute top-2 start-2 z-20 pointer-events-none bg-[#1E1E1E]/90 text-[#FBBF24] border border-[#555] px-2 py-0.5 text-[10px] font-mc-mono flex items-center gap-1.5 shadow-md">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#FBBF24] animate-pulse"></span>
-          <span>{t.mapStylizedBadge}</span>
+        {/* Cubiomes Real Biome Map Badge */}
+        <div className="absolute top-2 start-2 z-20 pointer-events-none bg-[#1E1E1E]/90 text-[#89BD44] border border-[#555] px-2 py-0.5 text-[10px] font-mc-mono flex items-center gap-1.5 shadow-md">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#89BD44]"></span>
+          <span>{locale === 'ar' ? 'خريطة بيومات Cubiomes الحقيقية (1:4)' : 'Cubiomes 1:4 Real Biome Map'}</span>
         </div>
 
         {/* Leaflet map container (always LTR internally so Leaflet tooltips & overlays stay aligned) */}
@@ -1253,9 +1422,13 @@ export default function SeedMapInner({
             </span>
           </div>
           <div>
-            <span className="text-[#555555] uppercase text-[10px] me-1">Height:</span>
-            <span className="text-[#2CBAA8]">
-              Y: {hoveredPoint?.height ?? 64} {hoveredPoint ? `(${locale === 'ar' ? hoveredPoint.biome.nameAr : hoveredPoint.biome.nameEn})` : '(Sea Level)'}
+            <span className="text-[#555555] uppercase text-[10px] me-1">Biome:</span>
+            <span className="text-[#0F766E] font-bold">
+              {liveBiomeName
+                ? `${liveBiomeName.replace(/_/g, ' ')} (Y≈${hoveredPoint?.height ?? 64})`
+                : hoveredPoint
+                  ? `${locale === 'ar' ? hoveredPoint.biome.nameAr : hoveredPoint.biome.nameEn} (Y≈${hoveredPoint.height})`
+                  : 'Y: 64 (Sea Level)'}
             </span>
           </div>
           <div>

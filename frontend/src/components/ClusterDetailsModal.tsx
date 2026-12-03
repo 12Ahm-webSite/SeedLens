@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   X,
   Check,
@@ -14,6 +14,7 @@ import type { Cluster } from '@/types/seedlens';
 import CategoryBadge from '@/components/CategoryBadge';
 import StructureBadge from '@/components/StructureBadge';
 import { useLanguage } from '@/context/LanguageContext';
+import { useAccessibleModal } from '@/hooks/useAccessibleModal';
 
 interface ClusterDetailsModalProps {
   cluster: Cluster | null;
@@ -28,6 +29,9 @@ export default function ClusterDetailsModal({
 }: ClusterDetailsModalProps) {
   const { t, locale, translateCategory } = useLanguage();
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useAccessibleModal(Boolean(cluster), onClose, dialogRef);
 
   if (!cluster) return null;
 
@@ -63,8 +67,15 @@ export default function ClusterDetailsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-xs animate-fade-in">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-xs animate-fade-in"
+      onClick={onClose}
+    >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
         className="relative w-full max-w-2xl max-h-[90vh] flex flex-col mc-gui-panel shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >

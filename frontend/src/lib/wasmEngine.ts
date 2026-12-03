@@ -5,6 +5,7 @@ import type {
   WishlistQuery,
 } from '@/types/seedlens';
 import {
+  generateRandomSeed64,
   resolveWishlistParams,
   validateAndResolveSeed,
   validateEdition,
@@ -19,6 +20,7 @@ interface SeedLensWasmInstance {
     args: unknown[]
   ) => number;
   UTF8ToString: (ptr: number) => string;
+  HEAPU8?: Uint8Array;
 }
 
 declare global {
@@ -34,7 +36,10 @@ let workerInstance: Worker | null = null;
 let nextWorkerReqId = 1;
 const pendingWorkerRequests = new Map<
   number,
-  { resolve: (rawJson: string) => void; reject: (err: Error) => void }
+  {
+    resolve: (payload: { rawJson?: string; buffer?: ArrayBuffer; size?: number }) => void;
+    reject: (err: Error) => void;
+  }
 >();
 
 function rejectAllPendingWorker(reason: Error): void {
@@ -51,14 +56,23 @@ function getWasmWorker(): Worker | null {
   if (!workerInstance) {
     try {
       const worker = new Worker('/wasm/seedlens_worker.js');
-      worker.onmessage = (event: MessageEvent<{ id: number; ok: boolean; rawJson?: string; error?: string }>) => {
+      worker.onmessage = (
+        event: MessageEvent<{
+          id: number;
+          ok: boolean;
+          rawJson?: string;
+          buffer?: ArrayBuffer;
+          size?: number;
+          error?: string;
+        }>
+      ) => {
         const msg = event.data;
         if (!msg || typeof msg.id !== 'number') return;
         const pending = pendingWorkerRequests.get(msg.id);
         if (!pending) return;
         pendingWorkerRequests.delete(msg.id);
-        if (msg.ok && typeof msg.rawJson === 'string') {
-          pending.resolve(msg.rawJson);
+        if (msg.ok && (typeof msg.rawJson === 'string' || msg.buffer instanceof ArrayBuffer)) {
+          pending.resolve({ rawJson: msg.rawJson, buffer: msg.buffer, size: msg.size });
         } else {
           pending.reject(new Error(msg.error || 'WASM execution failed inside Web Worker.'));
         }
@@ -121,7 +135,7 @@ async function getMainThreadWasmEngine(): Promise<SeedLensWasmInstance> {
 }
 
 async function callWasmJson(
-  fn: 'wasm_analyze' | 'wasm_find',
+  fn: 'wasm_analyze' | 'wasm_find' | 'wasm_sample_biome',
   argTypes: string[],
   args: unknown[]
 ): Promise<unknown> {
@@ -129,11 +143,12 @@ async function callWasmJson(
   let raw: string;
 
   if (worker) {
-    raw = await new Promise<string>((resolve, reject) => {
+    const res = await new Promise<{ rawJson?: string }>((resolve, reject) => {
       const id = nextWorkerReqId++;
       pendingWorkerRequests.set(id, { resolve, reject });
       worker.postMessage({ id, fn, argTypes, args });
     });
+    raw = res.rawJson || '';
   } else {
     const mod = await getMainThreadWasmEngine();
     const ptr = mod.ccall(fn, 'number', argTypes, args);
@@ -149,6 +164,80 @@ async function callWasmJson(
     throw new Error(parsed.error);
   }
   return parsed;
+}
+
+export async function renderBiomeTileWasm(
+  seedInput: string,
+  versionInput: string,
+  cbScale: number,
+  rx: number,
+  rz: number,
+  size: number
+): Promise<Uint8ClampedArray> {
+  const seedValidation = validateAndResolveSeed(seedInput);
+  if (!seedValidation.valid || !seedValidation.seedString) {
+    throw new Error('Invalid seed for WASM biome tile.');
+  }
+  const versionValidation = validateVersion(versionInput);
+  const ver = versionValidation.valid ? versionValidation.version : '1.20.6';
+
+  const worker = getWasmWorker();
+  if (worker) {
+    const res = await new Promise<{ buffer?: ArrayBuffer; size?: number }>((resolve, reject) => {
+      const id = nextWorkerReqId++;
+      pendingWorkerRequests.set(id, { resolve, reject });
+      worker.postMessage({
+        type: 'biome_tile',
+        id,
+        seed: seedValidation.seedString,
+        version: ver,
+        cbScale,
+        rx,
+        rz,
+        size,
+      });
+    });
+    if (!res.buffer) throw new Error('Missing biome tile buffer from worker.');
+    return new Uint8ClampedArray(res.buffer);
+  }
+
+  const mod = await getMainThreadWasmEngine();
+  const ptr = mod.ccall(
+    'wasm_render_biome_tile',
+    'number',
+    ['string', 'string', 'number', 'number', 'number', 'number'],
+    [seedValidation.seedString, ver, cbScale, rx, rz, size]
+  );
+  if (!ptr || !mod.HEAPU8) {
+    throw new Error('Main-thread WASM biome tile failed.');
+  }
+  const byteLen = size * size * 4;
+  const out = new Uint8ClampedArray(byteLen);
+  out.set(mod.HEAPU8.subarray(ptr, ptr + byteLen));
+  mod.ccall('wasm_free', null, ['number'], [ptr]);
+  return out;
+}
+
+export async function sampleBiomeWasm(
+  seedInput: string,
+  versionInput: string,
+  blockX: number,
+  blockZ: number
+): Promise<string | null> {
+  try {
+    const seedValidation = validateAndResolveSeed(seedInput);
+    if (!seedValidation.valid || !seedValidation.seedString) return null;
+    const versionValidation = validateVersion(versionInput);
+    const ver = versionValidation.valid ? versionValidation.version : '1.20.6';
+    const parsed = (await callWasmJson(
+      'wasm_sample_biome',
+      ['string', 'string', 'number', 'number'],
+      [seedValidation.seedString, ver, Math.round(blockX), Math.round(blockZ)]
+    )) as { biome?: string };
+    return parsed?.biome || null;
+  } catch {
+    return null;
+  }
 }
 
 export async function analyzeSeedWasm(
@@ -204,7 +293,7 @@ export async function findDreamSeedWasm(
     'number',
   ];
 
-  const randomStart = String(Math.floor(Math.random() * 1000000000000) + 1);
+  const randomStart = generateRandomSeed64();
   let result: WishlistMatchResult | null = null;
 
   try {
@@ -230,8 +319,8 @@ export async function findDreamSeedWasm(
       0,
       0,
       Math.max(params.maxDistance, 2500),
-      params.fallbackSeed,
-      150,
+      generateRandomSeed64(),
+      3000,
     ])) as WishlistMatchResult;
   }
 

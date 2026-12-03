@@ -179,5 +179,13 @@ int seedlens_analyze(
         &result->anomalies
     );
 
+    /* Collect Nether Fortresses & Bastions + Overworld 1:8 Portal Link */
+    collect_nether_structures_internal(
+        (uint64_t)seed,
+        profile,
+        spawn_pos,
+        result
+    );
+
     return 0;
 }

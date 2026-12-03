@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Compass, Sparkles, Map, ShieldCheck, Search, Bookmark } from 'lucide-react';
 import SeedInput from '@/components/SeedInput';
-import WishlistFinder from '@/components/WishlistFinder';
-import SeedComparison from '@/components/SeedComparison';
-import CommunityVaultModal from '@/components/CommunityVaultModal';
 import { useLanguage } from '@/context/LanguageContext';
+
+const WishlistFinder = dynamic(() => import('@/components/WishlistFinder'), { ssr: false });
+const SeedComparison = dynamic(() => import('@/components/SeedComparison'), { ssr: false });
+const CommunityVaultModal = dynamic(() => import('@/components/CommunityVaultModal'), { ssr: false });
 
 interface HeroProps {
   onAnalyze: (seed: string, version: string) => void;
@@ -40,9 +42,13 @@ export default function Hero({
         {/* Top Header Banner */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-4">
           <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[#866043] text-[#FADB44] font-mc-mono text-[11px] font-bold mb-2 border-t-2 border-l-2 border-[#A87954] border-b-2 border-r-2 border-[#4E3523] shadow-[1px_1px_0_rgba(0,0,0,0.3)]">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-[#5E4325] text-[#FADB44] font-mc-heading text-[11px] font-bold mb-2 border-t-2 border-l-2 border-[#A87954] border-b-2 border-r-2 border-[#382414] shadow-[1px_1px_0_rgba(0,0,0,0.3)]">
               <span className="w-2 h-2 bg-[#FADB44] shadow-[0_0_6px_#FADB44]"></span>
-              <span>{t.heroBadge}</span>
+              <span>
+                {isAr
+                  ? `محرك هيكلي قطعي لماين كرافت جافا ${selectedVersion}`
+                  : `Deterministic Java ${selectedVersion} Structure Engine`}
+              </span>
             </div>
 
             <h1 className="font-mc-heading text-3xl sm:text-4xl md:text-5xl text-[#1E1E1E] dark:text-[#F1F5F9] uppercase font-bold tracking-tight drop-shadow-[1px_1px_0_#FFF] dark:drop-shadow-[1px_1px_0_#000]">
@@ -63,9 +69,9 @@ export default function Hero({
           <button
             type="button"
             onClick={() => setActiveMode('analyzer')}
-            className={`px-4 py-2.5 text-xs font-mc-heading uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] ${
+            className={`px-4 py-2.5 min-h-[44px] text-xs font-mc-heading uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] ${
               activeMode === 'analyzer'
-                ? 'bg-[#866043] text-white border-t-2 border-l-2 border-[#A87954] border-r-2 border-b-2 border-[#4E3523] shadow-[2px_2px_0_#000]'
+                ? 'bg-[#5E4325] text-white border-t-2 border-l-2 border-[#A87954] border-r-2 border-b-2 border-[#382414] shadow-[2px_2px_0_#000]'
                 : 'mc-button text-[#444] dark:text-[#CBD5E1]'
             }`}
           >
@@ -103,7 +109,7 @@ export default function Hero({
           <button
             type="button"
             onClick={() => setShowVaultModal(true)}
-            className="sm:ms-auto px-3.5 py-2 text-xs font-mc-heading uppercase tracking-wider border-t-2 border-l-2 border-[#FBBF24] border-r-2 border-b-2 border-[#92400E] bg-[#D97706]/20 text-[#92400E] dark:text-[#FBBF24] hover:bg-[#D97706] hover:text-white shadow-[1px_1px_0_#000] transition-all cursor-pointer active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-2"
+            className="sm:ms-auto px-3.5 py-2 min-h-[44px] text-xs font-mc-heading uppercase tracking-wider border-t-2 border-l-2 border-[#FBBF24] border-r-2 border-b-2 border-[#92400E] bg-[#D97706]/20 text-[#78350F] dark:text-[#FBBF24] hover:bg-[#D97706] hover:text-white shadow-[1px_1px_0_#000] transition-all cursor-pointer active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-2"
           >
             <Bookmark className="w-3.5 h-3.5" />
             <span>{t.tabCommunityVault}</span>

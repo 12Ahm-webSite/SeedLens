@@ -146,6 +146,13 @@ int collect_anomalies_internal(
     SeedLensAnomaliesResult *out_anomalies
 );
 
+int collect_nether_structures_internal(
+    uint64_t seed,
+    const VersionProfile *profile,
+    Pos spawn_pos,
+    SeedLensAnalysisResult *result
+);
+
 /* Specialized Discovery Components & Engines */
 int detect_pattern_anomalies(
     uint64_t seed,

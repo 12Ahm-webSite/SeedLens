@@ -53,6 +53,22 @@ const MIN_INT64 = BigInt('-9223372036854775808');
 const MAX_INT64 = BigInt('9223372036854775807');
 
 /**
+ * Generates a cryptographically random signed 64-bit Minecraft seed string
+ * uniformly across [-9223372036854775808, 9223372036854775807].
+ */
+export function generateRandomSeed64(): string {
+  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+    const words = new Uint32Array(2);
+    globalThis.crypto.getRandomValues(words);
+    const combined = (BigInt(words[0]) << BigInt(32)) | BigInt(words[1]);
+    return BigInt.asIntN(64, combined).toString();
+  }
+  const hi = BigInt(Math.floor(Math.random() * 0x100000000));
+  const lo = BigInt(Math.floor(Math.random() * 0x100000000));
+  return BigInt.asIntN(64, (hi << BigInt(32)) | lo).toString();
+}
+
+/**
  * Standard Java String.hashCode() implementation.
  * Minecraft Java Edition uses this to convert non-numeric text seeds into 32-bit signed integers.
  */
@@ -256,33 +272,37 @@ export function resolveWishlistParams(query: {
 
   switch (preset) {
     case 'mega_builder':
-      landmarkType = 'prime_building_basin';
+      if (landmarkType === 'any') landmarkType = 'prime_building_basin';
       minBuilding = Math.max(minBuilding, 80);
       maxDistance = Math.min(maxDistance, 2000);
       break;
     case 'dungeon_raider':
-      clusterCategory = features.hasTrialChambers
-        ? 'trial_or_abyssal'
-        : features.hasAncientCity
-        ? 'abyssal_hub'
-        : 'strategic_mega_hub';
+      if (clusterCategory === 'any') {
+        clusterCategory = features.hasTrialChambers
+          ? 'trial_or_abyssal'
+          : features.hasAncientCity
+          ? 'abyssal_hub'
+          : 'strategic_mega_hub';
+      }
       maxDistance = Math.min(maxDistance, 2500);
       break;
     case 'aesthetic_creator':
-      landmarkType = features.hasCherryGroves ? 'cherry_or_crater' : 'peaks_or_cliffs';
+      if (landmarkType === 'any') {
+        landmarkType = features.hasCherryGroves ? 'cherry_or_crater' : 'peaks_or_cliffs';
+      }
       minScenic = Math.max(minScenic, 85);
       maxDistance = Math.min(maxDistance, 3500);
       break;
     case 'castaway_survivor':
-      landmarkType = 'isolated_island';
+      if (landmarkType === 'any') landmarkType = 'isolated_island';
       maxDistance = Math.min(maxDistance, 1500);
       break;
     case 'economy_mogul':
-      clusterCategory = 'trading_metropolis';
+      if (clusterCategory === 'any') clusterCategory = 'trading_metropolis';
       maxDistance = Math.min(maxDistance, 3000);
       break;
     case 'glitch_hunter':
-      landmarkType = 'anomaly';
+      if (landmarkType === 'any') landmarkType = 'anomaly';
       maxDistance = Math.min(maxDistance, 1500);
       break;
   }

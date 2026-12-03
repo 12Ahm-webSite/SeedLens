@@ -249,6 +249,24 @@ typedef struct {
 
     /* Worldgen Anomalies & Glitched Seeds Engine (v4.5) */
     SeedLensAnomaliesResult anomalies;
+
+    /* Interactive Nether Matrix (Fortress & Bastion Remnant + 1:8 Portal Link) */
+    struct {
+        int total_found;
+        int fortress_count;
+        int bastion_count;
+        int search_radius_nether;
+        struct {
+            int type;
+            const char *name;
+            int x;
+            int z;
+            int overworld_x;
+            int overworld_z;
+            double distance_to_origin;
+            double distance_to_spawn_portal;
+        } structures[128];
+    } nether;
 } SeedLensAnalysisResult;
 
 /* API functions */

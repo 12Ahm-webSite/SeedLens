@@ -29,6 +29,26 @@ self.onmessage = async function (event) {
 
   try {
     const mod = await getModule();
+
+    if (data.type === 'biome_tile') {
+      const size = data.size | 0;
+      const ptr = mod.ccall(
+        'wasm_render_biome_tile',
+        'number',
+        ['string', 'string', 'number', 'number', 'number', 'number'],
+        [data.seed, data.version, data.cbScale | 0, data.rx | 0, data.rz | 0, size]
+      );
+      if (!ptr) {
+        throw new Error('wasm_render_biome_tile returned null pointer.');
+      }
+      const byteLen = size * size * 4;
+      const out = new Uint8ClampedArray(byteLen);
+      out.set(mod.HEAPU8.subarray(ptr, ptr + byteLen));
+      mod.ccall('wasm_free', null, ['number'], [ptr]);
+      self.postMessage({ id: id, ok: true, buffer: out.buffer, size: size }, [out.buffer]);
+      return;
+    }
+
     const ptr = mod.ccall(fn, 'number', argTypes, args);
     if (!ptr) {
       throw new Error('WASM call ' + fn + ' returned null pointer.');

@@ -138,7 +138,12 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
   const [wantsAnomaly, setWantsAnomaly] = useState<boolean>(false);
 
   const [isSearching, setIsSearching] = useState(false);
-  const [progress, setProgress] = useState<{ checked: number; total: number; seed: string } | null>(null);
+  const [progress, setProgress] = useState<{
+    checked: number;
+    total: number;
+    seed: string;
+    engineScanned: number;
+  } | null>(null);
   const [results, setResults] = useState<SmartSearchCandidateResult[]>([]);
   const [scanMeta, setScanMeta] = useState<{ scanned: number; elapsedMs: number } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -271,12 +276,13 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
     setIsSearching(true);
     setResults([]);
     setScanMeta(null);
-    setProgress({ checked: 0, total: 18, seed: '...' });
+    setProgress({ checked: 0, total: 24, seed: '...', engineScanned: 0 });
 
     try {
       const res = await executeSmartSeedSearch(
         buildCriteria(),
-        (checked, total, seed) => setProgress({ checked, total, seed }),
+        (checked, total, seed, engineScanned = 0) =>
+          setProgress({ checked, total, seed, engineScanned }),
         ctrl.signal
       );
       if (!ctrl.signal.aborted) {
@@ -635,17 +641,25 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
             <div className="flex justify-between font-mc-mono text-[11px] text-[#555555] dark:text-[#94A3B8]">
               <span>
                 {isAr
-                  ? `فحص البذور في محرك Cubiomes (${progress.checked}/${progress.total})...`
-                  : `Scanning in Cubiomes (${progress.checked}/${progress.total})...`}
+                  ? `فحص عشوائي في محرك Cubiomes (${
+                      progress.engineScanned > 0
+                        ? `${progress.engineScanned.toLocaleString('en-US')} بذرة عشوائية`
+                        : 'جاري التوليد'
+                    })...`
+                  : `Random scan in Cubiomes (${
+                      progress.engineScanned > 0
+                        ? `${progress.engineScanned.toLocaleString('en-US')} random seeds`
+                        : 'generating'
+                    })...`}
               </span>
-              <span className="text-[#5B8731] dark:text-[#82B948] font-bold" dir="ltr">
+              <span className="text-[#3D5E1F] dark:text-[#89BD44] font-bold" dir="ltr">
                 {progress.seed}
               </span>
             </div>
             <div className="h-2 w-full bg-[#252830] border border-[#444855]">
               <div
-                className="h-full bg-[#5B8731] transition-all duration-300"
-                style={{ width: `${Math.max(8, Math.round((progress.checked / progress.total) * 100))}%` }}
+                className="h-full bg-[#4A7225] transition-all duration-300"
+                style={{ width: `${Math.max(8, Math.round((progress.checked / Math.max(1, progress.total)) * 100))}%` }}
               />
             </div>
           </div>
@@ -679,8 +693,8 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
         <div className="space-y-3">
           <div className="px-1 font-mc-mono text-[11px] font-bold text-[#555555] dark:text-[#94A3B8]">
             {isAr
-              ? `تم فحص ${scanMeta.scanned} بذرة خلال ${(scanMeta.elapsedMs / 1000).toFixed(1)} ثانية`
-              : `Verified ${scanMeta.scanned} seeds in ${(scanMeta.elapsedMs / 1000).toFixed(1)}s`}
+              ? `تم فحص ${scanMeta.scanned.toLocaleString('en-US')} بذرة عشوائية خلال ${(scanMeta.elapsedMs / 1000).toFixed(1)} ثانية`
+              : `Scanned ${scanMeta.scanned.toLocaleString('en-US')} random seeds in ${(scanMeta.elapsedMs / 1000).toFixed(1)}s`}
           </div>
 
           {results.length === 0 ? (

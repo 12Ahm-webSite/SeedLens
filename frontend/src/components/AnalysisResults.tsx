@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import type { AnalyzeSuccessResponse, Cluster, LandmarkSpot } from '@/types/seedlens';
 import ClusterCard from '@/components/ClusterCard';
 import LandmarkCard from '@/components/LandmarkCard';
@@ -29,6 +29,7 @@ import {
   MapPin,
   Bookmark,
   BookmarkCheck,
+  Flame,
 } from 'lucide-react';
 import WaypointsModal from '@/components/WaypointsModal';
 import PostcardModal from '@/components/PostcardModal';
@@ -62,10 +63,10 @@ export default function AnalysisResults({
   const [selectedClusterId, setSelectedClusterId] = useState<number | null>(null);
   const [selectedLandmarkId, setSelectedLandmarkId] = useState<number | null>(null);
 
-  const { minecraft_version, summary, clusters, search, discovery, landmarks, anomalies } = data;
+  const { minecraft_version, summary, clusters, search, discovery, landmarks, anomalies, nether } = data;
   const canonicalSeed = resolveCanonicalSeedString(data);
 
-  const getPreferredDefaultTab = (): 'clusters' | 'landmarks' | 'all' => {
+  const getPreferredDefaultTab = (): 'clusters' | 'landmarks' | 'all' | 'nether' => {
     if (clusters.length === 0) return 'landmarks';
     const topLm = landmarks?.spots?.[0];
     if (topLm && topLm.scenic_score >= 94 && topLm.distance_to_spawn <= 650) {
@@ -74,9 +75,12 @@ export default function AnalysisResults({
     return 'clusters';
   };
 
-  const [activeMainTab, setActiveMainTab] = useState<'clusters' | 'landmarks' | 'all'>(
+  const [activeMainTab, setActiveMainTab] = useState<'clusters' | 'landmarks' | 'all' | 'nether'>(
     getPreferredDefaultTab
   );
+  const [userCoordX, setUserCoordX] = useState<string>(() => String(data.world_spawn?.x ?? 0));
+  const [userCoordZ, setUserCoordZ] = useState<string>(() => String(data.world_spawn?.z ?? 0));
+  const [userCoordDim, setUserCoordDim] = useState<'overworld' | 'nether'>('overworld');
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [activeLandmarkCategory, setActiveLandmarkCategory] = useState<string>('All');
   const [sortBy, setSortBy] = useState<SortOption>('default');
@@ -94,6 +98,8 @@ export default function AnalysisResults({
     setActiveLandmarkCategory('All');
     setSelectedClusterId(null);
     setSelectedLandmarkId(null);
+    setUserCoordX(String(data.world_spawn?.x ?? 0));
+    setUserCoordZ(String(data.world_spawn?.z ?? 0));
   }, [canonicalSeed, minecraft_version]);
 
   const handleToggleBookmark = () => {
@@ -115,6 +121,19 @@ export default function AnalysisResults({
     }
   };
 
+  const handleMapSelectCluster = useCallback((id: number) => {
+    setSelectedClusterId(id);
+    const el = document.getElementById(`cluster-card-${id}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, []);
+
+  const handleMapSelectLandmark = useCallback((id: number) => {
+    setSelectedLandmarkId(id);
+    setActiveMainTab((prev) => (prev !== 'all' ? 'landmarks' : prev));
+    const el = document.getElementById(`landmark-card-${id}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, []);
+
   const copySeedToClipboard = () => {
     navigator.clipboard.writeText(canonicalSeed);
     setCopiedSeed(true);
@@ -122,7 +141,7 @@ export default function AnalysisResults({
   };
 
   const handleShare = () => {
-    const url = `${window.location.origin}?seed=${encodeURIComponent(canonicalSeed)}&version=${encodeURIComponent(minecraft_version)}`;
+    const url = `${window.location.origin}${window.location.pathname}?seed=${encodeURIComponent(canonicalSeed)}&version=${encodeURIComponent(minecraft_version)}`;
     navigator.clipboard.writeText(url);
     setCopiedShare(true);
     setTimeout(() => setCopiedShare(false), 2000);
@@ -476,7 +495,7 @@ export default function AnalysisResults({
               </div>
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-mc-heading text-sm sm:text-base text-[#1E1E1E] dark:text-[#F1F5F9] font-bold">
+                  <h2 className="font-mc-heading text-sm sm:text-base text-[#1E1E1E] dark:text-[#F1F5F9] font-bold">
                     {curatedSeedInfo
                       ? (locale === 'ar' ? curatedSeedInfo.title_ar : curatedSeedInfo.title_en)
                       : landmarks?.spots?.[0]
@@ -484,7 +503,7 @@ export default function AnalysisResults({
                             ? `أبرز ما يميز هذه البذرة: ${landmarks.spots[0].name_ar}`
                             : `Seed Highlight: ${landmarks.spots[0].name_en}`)
                         : (locale === 'ar' ? 'ملخص تشخيص البذرة' : 'Seed Diagnostic Summary')}
-                  </h3>
+                  </h2>
                   {landmarks?.spots?.[0] && (
                     <span className="bg-[#EC4899] text-white text-[10px] font-mc-mono px-1.5 py-0.5 font-bold">
                       {locale === 'ar'
@@ -608,7 +627,7 @@ export default function AnalysisResults({
         <button
           onClick={() => setActiveMainTab('clusters')}
           className={`px-4 py-2 flex items-center gap-2 font-bold transition-all cursor-pointer ${activeMainTab === 'clusters'
-              ? 'bg-[#5B8731] text-white shadow-[2px_2px_0_#2A4413] -mb-1.5'
+              ? 'bg-[#4A7225] text-white shadow-[2px_2px_0_#2A4413] -mb-1.5'
               : 'mc-button text-[#333333] dark:text-[#E2E8F0] hover:text-[#111111]'
             }`}
         >
@@ -646,6 +665,20 @@ export default function AnalysisResults({
             {clusters.length + (landmarks?.spot_count ?? 0)}
           </span>
         </button>
+
+        <button
+          onClick={() => setActiveMainTab('nether')}
+          className={`px-4 py-2 flex items-center gap-2 font-bold transition-all cursor-pointer ${activeMainTab === 'nether'
+              ? 'bg-[#B91C1C] text-white shadow-[2px_2px_0_#450A0A] -mb-1.5'
+              : 'mc-button text-[#333333] dark:text-[#E2E8F0] hover:text-[#111111]'
+            }`}
+        >
+          <Flame className="w-4 h-4 text-[#FDE047]" />
+          <span>{locale === 'ar' ? 'مصفوفة النذر والبوابات' : 'Nether & Portals'}</span>
+          <span className="px-1.5 py-0.5 bg-black/30 text-xs font-mono font-bold rounded">
+            {nether?.total_found ?? 0}
+          </span>
+        </button>
       </div>
 
       {/* Section Header & Controls */}
@@ -656,7 +689,9 @@ export default function AnalysisResults({
                 ? 'bg-[#5B8731]'
                 : activeMainTab === 'landmarks'
                   ? 'bg-[#EC4899]'
-                  : 'bg-[#2563EB]'
+                  : activeMainTab === 'nether'
+                    ? 'bg-[#B91C1C]'
+                    : 'bg-[#2563EB]'
               }`}
           ></span>
           <h2 className="font-mc-heading text-lg sm:text-xl text-[#1E1E1E] dark:text-[#F1F5F9] uppercase font-bold tracking-tight">
@@ -664,14 +699,18 @@ export default function AnalysisResults({
               ? t.discoveredClustersTitle || 'Discovered Structural Clusters'
               : activeMainTab === 'landmarks'
                 ? t.landmarksSectionTitle || 'Scenic Landscapes & Prime Building Locations'
-                : (locale === 'ar' ? 'كافة المواقع والعناقيد المكتشفة' : 'All Discovered Locations & Clusters')}
+                : activeMainTab === 'nether'
+                  ? (locale === 'ar' ? 'مصفوفة النذر وربط البوابات (1:8)' : 'Nether Matrix & 1:8 Portal Linker')
+                  : (locale === 'ar' ? 'كافة المواقع والعناقيد المكتشفة' : 'All Discovered Locations & Clusters')}
           </h2>
           <span className="font-mc-mono text-[11px] text-[#666666] dark:text-[#94A3B8] font-bold ms-2 hidden sm:inline">
             {activeMainTab === 'clusters'
               ? (locale === 'ar' ? '// مرتبة حسب الكثافة والأهمية' : '// SORTED BY VIABILITY & DENSITY')
               : activeMainTab === 'landmarks'
                 ? (locale === 'ar' ? '// أفضل الفوهات الجبلية والأحواض المستوية' : '// TOP CURATED SCENIC CALDERAS & BASINS')
-                : (locale === 'ar' ? '// استعراض شامل لكافة المعالم والعناقيد' : '// UNIFIED OVERVIEW OF ALL SITES')}
+                : activeMainTab === 'nether'
+                  ? (locale === 'ar' ? '// قلاع النذر والباستيون ضمن ±1000م' : '// FORTRESSES & BASTIONS WITHIN ±1000M')
+                  : (locale === 'ar' ? '// استعراض شامل لكافة المعالم والعناقيد' : '// UNIFIED OVERVIEW OF ALL SITES')}
           </span>
         </div>
 
@@ -681,9 +720,12 @@ export default function AnalysisResults({
             <div className="flex items-center gap-1.5">
               <ArrowUpDown className="w-3.5 h-3.5 text-[#555555] dark:text-[#94A3B8] shrink-0" />
               <select
+                id="cluster-sort-select"
+                name="sort"
+                aria-label={locale === 'ar' ? 'ترتيب المجموعات' : 'Sort clusters'}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="mc-button px-2 py-1 text-xs text-[#222222] dark:text-[#E2E8F0] font-bold focus:outline-none cursor-pointer"
+                className="mc-button px-2 py-1 text-xs text-[#222222] dark:text-[#E2E8F0] font-bold cursor-pointer"
               >
                 <option value="default">{t.sortDefault}</option>
                 <option value="spawn_asc">{t.sortSpawnAsc}</option>
@@ -694,34 +736,43 @@ export default function AnalysisResults({
             </div>
           )}
 
-          <div className="flex items-center gap-1 bg-[#8B8B8B] dark:bg-[#181A22] p-0.5 border-t border-l border-[#373737] dark:border-[#2E3440] border-b border-r border-[#FFFFFF] dark:border-[#0E1014]">
+          <div className="flex items-center gap-1 bg-[#595959] dark:bg-[#181A22] p-0.5 border-t border-l border-[#373737] dark:border-[#2E3440] border-b border-r border-[#FFFFFF] dark:border-[#0E1014]">
             <button
+              type="button"
               onClick={() => setViewMode('split')}
-              className={`px-2 py-1 text-xs font-bold transition-colors cursor-pointer ${viewMode === 'split'
-                  ? 'bg-[#5B8731] text-[#FFFFFF]'
+              className={`p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-xs font-bold transition-colors cursor-pointer ${viewMode === 'split'
+                  ? 'bg-[#4A7225] text-[#FFFFFF]'
                   : 'text-[#FFFFFF] hover:bg-[#737373]'
                 }`}
               title={t.viewSplit}
+              aria-label={t.viewSplit}
+              aria-pressed={viewMode === 'split'}
             >
               <Columns className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => setViewMode('cards')}
-              className={`px-2 py-1 text-xs font-bold transition-colors cursor-pointer ${viewMode === 'cards'
-                  ? 'bg-[#5B8731] text-[#FFFFFF]'
+              className={`p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-xs font-bold transition-colors cursor-pointer ${viewMode === 'cards'
+                  ? 'bg-[#4A7225] text-[#FFFFFF]'
                   : 'text-[#FFFFFF] hover:bg-[#737373]'
                 }`}
               title={t.viewCards}
+              aria-label={t.viewCards}
+              aria-pressed={viewMode === 'cards'}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => setViewMode('map')}
-              className={`px-2 py-1 text-xs font-bold transition-colors cursor-pointer ${viewMode === 'map'
-                  ? 'bg-[#5B8731] text-[#FFFFFF]'
+              className={`p-2 min-w-[36px] min-h-[36px] flex items-center justify-center text-xs font-bold transition-colors cursor-pointer ${viewMode === 'map'
+                  ? 'bg-[#4A7225] text-[#FFFFFF]'
                   : 'text-[#FFFFFF] hover:bg-[#737373]'
                 }`}
               title={t.viewMap}
+              aria-label={t.viewMap}
+              aria-pressed={viewMode === 'map'}
             >
               <MapIcon className="w-3.5 h-3.5" />
             </button>
@@ -731,7 +782,7 @@ export default function AnalysisResults({
 
       {/* Bedrock Parity Notice for Structures */}
       {edition === 'bedrock' && activeMainTab !== 'landmarks' && (
-        <div className="mb-4 p-3 bg-[#0284C7]/10 dark:bg-[#082F49]/40 border-2 border-[#0284C7]/40 dark:border-[#38BDF8]/40 text-[#0369A1] dark:text-[#38BDF8] flex items-start gap-2.5 font-mc-body text-xs shadow-sm">
+        <div className="mb-4 p-3 bg-[#0284C7]/10 dark:bg-[#082F49]/40 border-2 border-[#0284C7]/40 dark:border-[#38BDF8]/40 text-[#0369A1] dark:text-[#38BDF8] flex items-start gap-2.5 text-xs shadow-sm">
           <span className="text-base leading-none select-none">🪨</span>
           <div>
             <span className="font-mc-heading font-bold block mb-0.5">
@@ -818,7 +869,7 @@ export default function AnalysisResults({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Column (Cards List) */}
           <div className="lg:col-span-6 xl:col-span-6 space-y-4 max-h-[850px] overflow-y-auto pe-1">
-            <div className="text-xs text-[#555555] font-mc-mono font-bold flex items-center justify-between mb-1">
+            <div className="text-xs text-[#555555] dark:text-[#94A3B8] font-mc-mono font-bold flex items-center justify-between mb-1">
               <span>
                 {activeMainTab === 'clusters'
                   ? t.showingLocationsCount.replace(
@@ -827,12 +878,149 @@ export default function AnalysisResults({
                   )
                   : activeMainTab === 'landmarks'
                     ? `${filteredLandmarks.length} ${t.landmarksCountLabel || 'Curated Spots'}`
-                    : `${filteredLandmarks.length + filteredAndSortedClusters.length} ${locale === 'ar' ? 'مواقع مكتشفة إجمالاً' : 'Total Locations'}`}
+                    : activeMainTab === 'nether'
+                      ? `${nether?.total_found ?? 0} ${locale === 'ar' ? 'هياكل نذر مكتشفة' : 'Nether Structures'}`
+                      : `${filteredLandmarks.length + filteredAndSortedClusters.length} ${locale === 'ar' ? 'مواقع مكتشفة إجمالاً' : 'Total Locations'}`}
               </span>
-              <span className="hidden sm:inline">{t.clickCardToFocus}</span>
+              <span className="hidden sm:inline">
+                {activeMainTab === 'nether' ? '1 Nether = 8 Overworld' : t.clickCardToFocus}
+              </span>
             </div>
 
-            {activeMainTab === 'clusters' ? (
+            {activeMainTab === 'nether' ? (
+              (() => {
+                const rawX = Number.parseInt(userCoordX || '0', 10) || 0;
+                const rawZ = Number.parseInt(userCoordZ || '0', 10) || 0;
+                const refNx = userCoordDim === 'overworld' ? Math.floor(rawX / 8) : rawX;
+                const refNz = userCoordDim === 'overworld' ? Math.floor(rawZ / 8) : rawZ;
+                const linkedOwX = userCoordDim === 'overworld' ? rawX : rawX * 8;
+                const linkedOwZ = userCoordDim === 'overworld' ? rawZ : rawZ * 8;
+                const sortedNether = [...(nether?.structures ?? [])].sort((a, b) => {
+                  const da = Math.hypot(a.x - refNx, a.z - refNz);
+                  const db = Math.hypot(b.x - refNx, b.z - refNz);
+                  return da - db;
+                });
+
+                return (
+                  <div className="space-y-4">
+                    {/* User Coordinates + 1:8 Portal Calculator */}
+                    <div className="mc-gui-panel p-4 space-y-3 border-2 border-[#B91C1C]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Flame className="w-4 h-4 text-[#DC2626]" />
+                          <span className="font-mc-heading text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+                            {locale === 'ar' ? 'حاسبة بوابة النذر وإحداثياتك الحالية' : 'Your Coordinates & 1:8 Portal Calculator'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 bg-[#252830] p-0.5 border border-[#444855]">
+                          <button
+                            type="button"
+                            onClick={() => setUserCoordDim('overworld')}
+                            className={`px-2 py-1 text-[10px] font-mc-mono font-bold cursor-pointer ${userCoordDim === 'overworld' ? 'bg-[#4A7225] text-white' : 'text-[#CBD5E1]'}`}
+                          >
+                            {locale === 'ar' ? '🌍 الأوفرورلد (÷8)' : '🌍 Overworld (÷8)'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setUserCoordDim('nether')}
+                            className={`px-2 py-1 text-[10px] font-mc-mono font-bold cursor-pointer ${userCoordDim === 'nether' ? 'bg-[#B91C1C] text-white' : 'text-[#CBD5E1]'}`}
+                          >
+                            {locale === 'ar' ? '🔥 النذر (×8)' : '🔥 Nether (×8)'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3" dir="ltr">
+                        <div>
+                          <label htmlFor="user-coord-x" className="block font-mc-mono text-[11px] font-bold text-[#333333] dark:text-[#CBD5E1] mb-1">
+                            X {locale === 'ar' ? '(إحداثيك)' : '(Your X)'}
+                          </label>
+                          <input
+                            id="user-coord-x"
+                            name="user-coord-x"
+                            type="number"
+                            value={userCoordX}
+                            onChange={(e) => setUserCoordX(e.target.value)}
+                            className="w-full mc-slot px-2.5 py-1.5 text-sm font-mc-mono font-bold text-white"
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="user-coord-z" className="block font-mc-mono text-[11px] font-bold text-[#333333] dark:text-[#CBD5E1] mb-1">
+                            Z {locale === 'ar' ? '(إحداثيك)' : '(Your Z)'}
+                          </label>
+                          <input
+                            id="user-coord-z"
+                            name="user-coord-z"
+                            type="number"
+                            value={userCoordZ}
+                            onChange={(e) => setUserCoordZ(e.target.value)}
+                            className="w-full mc-slot px-2.5 py-1.5 text-sm font-mc-mono font-bold text-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mc-mono" dir="ltr">
+                        <div className="mc-slot px-3 py-2 text-white flex items-center justify-between gap-2">
+                          <span>🌍 Overworld: X:{linkedOwX} Z:{linkedOwZ}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyHighlightTp(`/tp ${linkedOwX} ~ ${linkedOwZ}`)}
+                            className="px-2 py-0.5 bg-[#4A7225] text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            {copiedHighlightTp === `/tp ${linkedOwX} ~ ${linkedOwZ}` ? '✓' : '/tp'}
+                          </button>
+                        </div>
+                        <div className="mc-slot px-3 py-2 text-[#FADB44] flex items-center justify-between gap-2">
+                          <span>🔥 Nether: X:{refNx} Z:{refNz}</span>
+                          <button
+                            type="button"
+                            onClick={() => copyHighlightTp(`/tp ${refNx} ~ ${refNz}`)}
+                            className="px-2 py-0.5 bg-[#B91C1C] text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            {copiedHighlightTp === `/tp ${refNx} ~ ${refNz}` ? '✓' : '/tp'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Sorted Nether Fortresses & Bastions */}
+                    <div className="space-y-2.5">
+                      {sortedNether.slice(0, 24).map((ns, idx) => {
+                        const distNether = Math.round(Math.hypot(ns.x - refNx, ns.z - refNz));
+                        const isFortress = ns.type === 'Nether Fortress';
+                        return (
+                          <div key={`${ns.type}-${ns.x}-${ns.z}-${idx}`} className="mc-gui-panel p-3.5 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <div className="flex items-center gap-2 mb-1">
+                                <span className={`px-2 py-0.5 text-[10px] font-mc-mono font-bold text-white ${isFortress ? 'bg-[#991B1B]' : 'bg-[#374151]'}`}>
+                                  {isFortress ? (locale === 'ar' ? '🔥 قلعة نذر (Fortress)' : '🔥 Nether Fortress') : (locale === 'ar' ? '🐷 باستيون (Bastion)' : '🐷 Bastion Remnant')}
+                                </span>
+                                <span className="font-mc-mono text-xs font-bold text-[#3D5E1F] dark:text-[#89BD44]">
+                                  {distNether}m {locale === 'ar' ? 'في النذر من إحداثيك' : 'Nether dist'}
+                                </span>
+                              </div>
+                              <div className="font-mc-mono text-xs text-[#222222] dark:text-[#CBD5E1] flex flex-wrap gap-3" dir="ltr">
+                                <span>🔥 Nether: <strong>X:{ns.x}, Z:{ns.z}</strong></span>
+                                <span>🌍 Portal: <strong>X:{ns.overworld_x}, Z:{ns.overworld_z}</strong></span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5" dir="ltr">
+                              <button
+                                type="button"
+                                onClick={() => copyHighlightTp(`/tp ${ns.x} ~ ${ns.z}`)}
+                                className="mc-button px-2.5 py-1 text-[11px] font-mc-mono font-bold text-[#1E1E1E] dark:text-[#E2E8F0] cursor-pointer"
+                              >
+                                {copiedHighlightTp === `/tp ${ns.x} ~ ${ns.z}` ? (locale === 'ar' ? '✓ نُسخ' : '✓ Copied') : `/tp ${ns.x} ~ ${ns.z}`}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()
+            ) : activeMainTab === 'clusters' ? (
               filteredAndSortedClusters.map((cluster) => (
                 <div key={cluster.id} id={`cluster-card-${cluster.id}`}>
                   <ClusterCard
@@ -918,27 +1106,41 @@ export default function AnalysisResults({
               landmarks={landmarks}
               anomalies={anomalies}
               selectedClusterId={selectedClusterId}
-              onSelectCluster={(id) => {
-                setSelectedClusterId(id);
-                const el = document.getElementById(`cluster-card-${id}`);
-                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-              }}
+              onSelectCluster={handleMapSelectCluster}
               selectedLandmarkId={selectedLandmarkId}
-              onSelectLandmark={(id) => {
-                setSelectedLandmarkId(id);
-                if (activeMainTab !== 'all') {
-                  setActiveMainTab('landmarks');
-                }
-                const el = document.getElementById(`landmark-card-${id}`);
-                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-              }}
+              onSelectLandmark={handleMapSelectLandmark}
               className="h-[550px] lg:h-[750px]"
             />
           </div>
         </div>
       ) : viewMode === 'cards' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {activeMainTab === 'clusters' ? (
+          {activeMainTab === 'nether' ? (
+            (nether?.structures ?? []).slice(0, 24).map((ns, idx) => (
+              <div key={`${ns.type}-${ns.x}-${ns.z}-${idx}`} className="mc-gui-panel p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className={`px-2 py-0.5 text-[10px] font-mc-mono font-bold text-white ${ns.type === 'Nether Fortress' ? 'bg-[#991B1B]' : 'bg-[#374151]'}`}>
+                    {ns.type === 'Nether Fortress' ? (locale === 'ar' ? '🔥 قلعة نذر' : '🔥 Nether Fortress') : (locale === 'ar' ? '🐷 باستيون' : '🐷 Bastion Remnant')}
+                  </span>
+                  <span className="font-mc-mono text-xs font-bold text-[#3D5E1F] dark:text-[#89BD44]">
+                    {Math.round(ns.distance_to_spawn_portal)}m
+                  </span>
+                </div>
+                <div className="font-mc-mono text-xs text-[#222222] dark:text-[#CBD5E1]" dir="ltr">
+                  <div>🔥 Nether: X:{ns.x}, Z:{ns.z}</div>
+                  <div>🌍 Portal: X:{ns.overworld_x}, Z:{ns.overworld_z}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyHighlightTp(`/tp ${ns.x} ~ ${ns.z}`)}
+                  className="w-full mc-button py-1 text-xs font-mc-mono font-bold cursor-pointer"
+                  dir="ltr"
+                >
+                  {copiedHighlightTp === `/tp ${ns.x} ~ ${ns.z}` ? (locale === 'ar' ? '✓ نُسخ' : '✓ Copied') : `/tp ${ns.x} ~ ${ns.z}`}
+                </button>
+              </div>
+            ))
+          ) : activeMainTab === 'clusters' ? (
             filteredAndSortedClusters.map((cluster) => (
               <div key={cluster.id} id={`cluster-card-${cluster.id}`}>
                 <ClusterCard
@@ -1019,14 +1221,9 @@ export default function AnalysisResults({
             landmarks={landmarks}
             anomalies={anomalies}
             selectedClusterId={selectedClusterId}
-            onSelectCluster={(id) => setSelectedClusterId(id)}
+            onSelectCluster={handleMapSelectCluster}
             selectedLandmarkId={selectedLandmarkId}
-            onSelectLandmark={(id) => {
-              setSelectedLandmarkId(id);
-              if (activeMainTab !== 'all') {
-                setActiveMainTab('landmarks');
-              }
-            }}
+            onSelectLandmark={handleMapSelectLandmark}
             className="h-[750px]"
           />
         </div>

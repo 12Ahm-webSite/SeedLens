@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Bookmark,
   Sparkles,
@@ -31,6 +31,7 @@ import {
   SavedBookmark,
 } from '@/lib/bookmarks';
 import communitySeedsData from '@/data/community_seeds.json';
+import { useAccessibleModal } from '@/hooks/useAccessibleModal';
 
 interface CommunityVaultModalProps {
   isOpen: boolean;
@@ -51,6 +52,9 @@ export default function CommunityVaultModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [copiedSeed, setCopiedSeed] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useAccessibleModal(isOpen, onClose, dialogRef);
 
   useEffect(() => {
     if (isOpen) {
@@ -109,8 +113,18 @@ export default function CommunityVaultModal({
   });
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col bg-[#D8D8D8] dark:bg-[#1A1D24] border-t-2 border-l-2 border-[#FFFFFF] dark:border-[#2D333F] border-b-2 border-r-2 border-[#555555] dark:border-[#0E1014] shadow-[4px_4px_0_rgba(0,0,0,0.5)] overflow-hidden">
+    <div
+      className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        className="w-full max-w-4xl max-h-[90vh] flex flex-col bg-[#D8D8D8] dark:bg-[#1A1D24] border-t-2 border-l-2 border-[#FFFFFF] dark:border-[#2D333F] border-b-2 border-r-2 border-[#555555] dark:border-[#0E1014] shadow-[4px_4px_0_rgba(0,0,0,0.5)] overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between p-4 pb-3 border-b border-[#7B7B7B]/30 bg-[#C8C8C8] dark:bg-[#15171C]">
           <div className="flex items-center gap-2.5">

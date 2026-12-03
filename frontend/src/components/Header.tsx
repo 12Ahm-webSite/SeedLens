@@ -60,7 +60,7 @@ export default function Header({
           <Link
             href={baseHref}
             onClick={() => scrollTo('hero')}
-            className="flex items-center gap-2.5 text-start focus:outline-none cursor-pointer group"
+            className="flex items-center gap-2.5 text-start cursor-pointer group min-h-[44px]"
           >
             <div className="w-8 h-8 bg-[#5B8731] border-2 border-[#89BD44] border-b-[#2A4413] border-r-[#2A4413] flex items-center justify-center shadow-[1px_1px_0_#000] shrink-0">
               <Compass className="w-4 h-4 text-[#FFFFFF]" />
@@ -123,16 +123,10 @@ export default function Header({
             </span>
           </div>
 
-          {/* POS Inset */}
-          <div className="hidden sm:flex items-center bg-[#B8B8B8] dark:bg-[#181B22] px-2.5 py-1 border-t border-l border-[#FFFFFF] dark:border-[#303642] border-b border-r border-[#555555] dark:border-[#0E1014] font-mc-mono text-[11px] font-bold">
-            <span className="text-[#4E4E4E] dark:text-[#94A3B8] mr-1">{locale === 'ar' ? 'الموقع' : 'POS'}</span>
-            <span className="text-[#2CBAA8]">X:0 Z:0</span>
-          </div>
-
           {/* Language Switcher Button */}
           <button
             onClick={handleToggleLocale}
-            className="mc-button flex items-center gap-1.5 px-2.5 py-1 text-xs text-[#1E1E1E] dark:text-[#E2E8F0] font-bold hover:text-[#5B8731] cursor-pointer"
+            className="mc-button flex items-center gap-1.5 px-2.5 py-2 min-h-[44px] text-xs text-[#1E1E1E] dark:text-[#E2E8F0] font-bold hover:text-[#5B8731] cursor-pointer"
             title={locale === 'ar' ? 'Switch to English' : 'التحويل إلى العربية'}
           >
             <Globe className="w-3.5 h-3.5 text-[#5B8731]" />

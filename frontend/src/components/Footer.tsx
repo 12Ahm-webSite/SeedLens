@@ -35,8 +35,8 @@ export default function Footer() {
             </div>
             <span>|</span>
             <div className="flex items-center gap-1">
-              <span className="text-[#555555] dark:text-[#7A8598]">{locale === 'ar' ? 'الإحداثيات:' : 'COORDS:'}</span>
-              <span className="text-[#5B8731]">{locale === 'ar' ? 'Y: 64 (مستوى البحر)' : 'Y: 64 (SEA_LEVEL)'}</span>
+              <span className="text-[#555555] dark:text-[#94A3B8]">{locale === 'ar' ? 'الإحداثيات:' : 'COORDS:'}</span>
+              <span className="text-[#3D5E1F] dark:text-[#89BD44]">{locale === 'ar' ? 'Y: 64 (مستوى البحر)' : 'Y: 64 (SEA_LEVEL)'}</span>
             </div>
             <span>|</span>
             <div className="flex items-center gap-1">

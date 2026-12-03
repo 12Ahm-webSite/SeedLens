@@ -28,6 +28,19 @@ body {
   font-family: var(--font-mono), "JetBrains Mono", monospace;
 }
 
+/* Fix Arabic cursive ligatures broken by letter-spacing utilities */
+html[lang="ar"] .tracking-tight,
+html[lang="ar"] .tracking-wide,
+html[lang="ar"] .tracking-wider,
+html[lang="ar"] .tracking-widest {
+  letter-spacing: 0 !important;
+}
+
+*:focus-visible {
+  outline: 2px solid #FADB44 !important;
+  outline-offset: 2px;
+}
+
 /* Classic Minecraft GUI & Block Bevel Utilities */
 .mc-gui-panel {
   background-color: #C6C6C6;
@@ -40,7 +53,7 @@ body {
 }
 
 .mc-slot {
-  background-color: #8B8B8B;
+  background-color: #595959;
   border-top: 2px solid #373737;
   border-left: 2px solid #373737;
   border-right: 2px solid #FFFFFF;
@@ -94,7 +107,7 @@ body {
 }
 
 .mc-btn-green {
-  background-color: #5B8731;
+  background-color: #4A7225;
   border-top: 2px solid #89BD44;
   border-left: 2px solid #89BD44;
   border-right: 2px solid #2A4413;
@@ -245,11 +258,9 @@ body {
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -295,11 +306,14 @@ body {
   .animate-fade-in,
   .animate-mc-pop,
   .animate-copy-flash,
-  .animate-pulse {
+  .animate-pulse,
+  .animate-ping,
+  .animate-spin {
     animation: none !important;
   }
   .mc-button,
-  .mc-btn-green {
+  .mc-btn-green,
+  [data-clock-dial] {
     transition: none !important;
   }
 }

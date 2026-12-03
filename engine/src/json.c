@@ -368,6 +368,28 @@ char *seedlens_result_to_json(const SeedLensAnalysisResult *result)
     }
 
     jbuf_append(&b, "    ]\n");
+    jbuf_append(&b, "  },\n");
+
+    /* Interactive Nether Matrix (Fortress & Bastion Remnant + 1:8 Portal Link) */
+    jbuf_append(&b, "  \"nether\": {\n");
+    jbuf_printf(&b, "    \"total_found\": %d,\n", result->nether.total_found);
+    jbuf_printf(&b, "    \"fortress_count\": %d,\n", result->nether.fortress_count);
+    jbuf_printf(&b, "    \"bastion_count\": %d,\n", result->nether.bastion_count);
+    jbuf_printf(&b, "    \"search_radius_nether\": %d,\n", result->nether.search_radius_nether);
+    jbuf_append(&b, "    \"structures\": [\n");
+    for (int i = 0; i < result->nether.total_found; i++)
+    {
+        jbuf_append(&b, "      {\n");
+        jbuf_printf(&b, "        \"type\": \"%s\",\n", result->nether.structures[i].name);
+        jbuf_printf(&b, "        \"x\": %d,\n", result->nether.structures[i].x);
+        jbuf_printf(&b, "        \"z\": %d,\n", result->nether.structures[i].z);
+        jbuf_printf(&b, "        \"overworld_x\": %d,\n", result->nether.structures[i].overworld_x);
+        jbuf_printf(&b, "        \"overworld_z\": %d,\n", result->nether.structures[i].overworld_z);
+        jbuf_printf(&b, "        \"distance_to_origin\": %.1f,\n", result->nether.structures[i].distance_to_origin);
+        jbuf_printf(&b, "        \"distance_to_spawn_portal\": %.1f\n", result->nether.structures[i].distance_to_spawn_portal);
+        jbuf_printf(&b, "      }%s\n", (i + 1 < result->nether.total_found) ? "," : "");
+    }
+    jbuf_append(&b, "    ]\n");
     jbuf_append(&b, "  }\n");
     jbuf_append(&b, "}\n");
 

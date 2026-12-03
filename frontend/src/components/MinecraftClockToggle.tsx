@@ -45,13 +45,15 @@ export default function MinecraftClockToggle({
   // Dimension scaling
   const pixelSize = size === 'sm' ? 32 : size === 'lg' ? 44 : 38;
 
+  const timeLabel = isDark ? '00:00 (MIDNIGHT)' : '12:00 (NOON)';
+
   return (
     <button
       type="button"
       onClick={handleClick}
-      aria-label={`${currentModeText} — ${nextModeText}`}
+      aria-label={`${currentModeText} ${timeLabel} — ${nextModeText}`}
       title={`${currentModeText} (${nextModeText})`}
-      className={`group relative flex items-center gap-2 p-1.5 mc-button hover:bg-[#D5D5D5] dark:hover:bg-[#2C313E] cursor-pointer select-none transition-all duration-150 ${className}`}
+      className={`group relative flex items-center gap-2 p-1.5 min-h-[44px] min-w-[44px] shrink-0 mc-button hover:bg-[#D5D5D5] dark:hover:bg-[#2C313E] cursor-pointer select-none transition-all duration-150 ${className}`}
     >
       {/* Authentic Minecraft Clock Canvas / SVG */}
       <div
@@ -59,6 +61,7 @@ export default function MinecraftClockToggle({
         style={{ width: pixelSize, height: pixelSize }}
       >
         <svg
+          aria-hidden="true"
           viewBox="0 0 32 32"
           width={pixelSize}
           height={pixelSize}
@@ -140,6 +143,7 @@ export default function MinecraftClockToggle({
           <g clipPath="url(#mc-clock-window-clip)">
             {/* The Dial disk that rotates around center (16, 16) */}
             <g
+              data-clock-dial="true"
               style={{
                 transformOrigin: '16px 16px',
                 transform: `rotate(${isDark ? 180 : 0}deg)`,
@@ -241,14 +245,14 @@ export default function MinecraftClockToggle({
         )}
       </div>
 
-      {/* Optional Mode Label & State text */}
+      {/* Optional Mode Label & State text (hidden on narrow mobile to avoid header collision) */}
       {showLabel && (
-        <div className="flex flex-col text-start leading-none pe-1">
-          <span className="font-mc-heading text-xs font-bold text-[#1E1E1E] dark:text-[#E2E8F0] tracking-wide">
+        <div className="hidden sm:flex flex-col text-start leading-none pe-1 whitespace-nowrap">
+          <span className="font-mc-heading text-xs font-bold text-[#1E1E1E] dark:text-[#E2E8F0]">
             {currentModeText}
           </span>
-          <span className="font-mc-mono text-[9px] text-[#555555] dark:text-[#94A3B8] font-semibold">
-            {isDark ? '00:00 (MIDNIGHT)' : '12:00 (NOON)'}
+          <span className="font-mc-mono text-[9px] text-[#444444] dark:text-[#CBD5E1] font-semibold">
+            {timeLabel}
           </span>
         </div>
       )}

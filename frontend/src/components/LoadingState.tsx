@@ -32,11 +32,11 @@ export default function LoadingState({ seed }: LoadingStateProps) {
         <Compass className="w-6 h-6 text-[#FFFFFF] animate-spin" />
       </div>
 
-      <h3 className="font-mc-heading text-lg font-bold text-[#1E1E1E] uppercase mb-1">
+      <h3 className="font-mc-heading text-lg font-bold text-[#1E1E1E] dark:text-[#F1F5F9] uppercase mb-1">
         {t.loadingTitle}
       </h3>
-      <p className="font-mc-mono text-xs text-[#555555] font-bold mb-4">
-        {t.seedLabel}: <span className="text-[#5B8731]" dir="ltr">#{seed}</span>
+      <p className="font-mc-mono text-xs text-[#444444] dark:text-[#CBD5E1] font-bold mb-4">
+        {t.seedLabel}: <span className="text-[#4A7225] dark:text-[#89BD44]" dir="ltr">#{seed}</span>
       </p>
 
       {/* Steps Visual Progress */}
@@ -53,8 +53,8 @@ export default function LoadingState({ seed }: LoadingStateProps) {
                 isDone
                   ? 'mc-slot text-[#FADB44]'
                   : isCurrent
-                  ? 'bg-[#5B8731] text-[#FFFFFF] border-t-2 border-l-2 border-[#89BD44] border-b-2 border-r-2 border-[#2A4413] shadow-[1px_1px_0_#000]'
-                  : 'bg-[#B8B8B8] text-[#555555] border-t border-l border-[#FFFFFF] border-b border-r border-[#737373]'
+                  ? 'bg-[#4A7225] text-[#FFFFFF] border-t-2 border-l-2 border-[#89BD44] border-b-2 border-r-2 border-[#2A4413] shadow-[1px_1px_0_#000]'
+                  : 'bg-[#B8B8B8] dark:bg-[#232732] text-[#333333] dark:text-[#CBD5E1] border-t border-l border-[#FFFFFF] dark:border-[#3A404F] border-b border-r border-[#737373] dark:border-[#12141A]'
               }`}
             >
               <div className="shrink-0">

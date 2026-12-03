@@ -367,6 +367,61 @@ static int match_cluster_category_fast(
         return 0;
     }
 
+    /* 6. Generalized single-structure fallback for all Reverse Seed Finder targets */
+    const struct {
+        const char *key;
+        int type;
+        const char *name_ar;
+        const char *name_en;
+        int min_mc;
+    } direct_targets[] = {
+        { "woodland_mansion", Mansion, "قصر الغابة (Woodland Mansion)", "Woodland Mansion", MC_1_18_2 },
+        { "village", Village, "قرية (Village)", "Village", MC_1_18_2 },
+        { "desert_pyramid", Desert_Pyramid, "معبد الصحراء (Desert Pyramid)", "Desert Pyramid", MC_1_18_2 },
+        { "jungle_temple", Jungle_Pyramid, "معبد الغابة (Jungle Temple)", "Jungle Temple", MC_1_18_2 },
+        { "pillager_outpost", Outpost, "مخفر البيلاجر (Pillager Outpost)", "Pillager Outpost", MC_1_18_2 },
+        { "ocean_monument", Monument, "معبد المحيط (Ocean Monument)", "Ocean Monument", MC_1_18_2 },
+        { "shipwreck", Shipwreck, "حطام سفينة (Shipwreck)", "Shipwreck", MC_1_18_2 },
+        { "trail_ruins", Trail_Ruins, "آثار المسار (Trail Ruins)", "Trail Ruins", MC_1_20 }
+    };
+
+    for (size_t i = 0; i < sizeof(direct_targets) / sizeof(direct_targets[0]); i++)
+    {
+        if (strcmp(cl_cat, direct_targets[i].key) == 0 && profile->mc_enum >= direct_targets[i].min_mc)
+        {
+            Pos p;
+            double d = 0.0;
+            if (find_nearest_viable_struct(g, profile, seed, direct_targets[i].type, spawn_pos, max_dist, &p, &d))
+            {
+                memset(out_res, 0, sizeof(*out_res));
+                snprintf(out_res->version, sizeof(out_res->version), "%s", version_str);
+                snprintf(out_res->matched_preset, sizeof(out_res->matched_preset), "%s", preset_str);
+                out_res->found = 1;
+                out_res->seed = (int64_t)seed;
+                snprintf(out_res->highlight_type, sizeof(out_res->highlight_type), "discovery");
+                snprintf(out_res->highlight_title, sizeof(out_res->highlight_title), "%s", direct_targets[i].name_ar);
+                snprintf(out_res->highlight_name, sizeof(out_res->highlight_name), "%s", direct_targets[i].name_en);
+                snprintf(out_res->highlight_category, sizeof(out_res->highlight_category), "%s", direct_targets[i].name_en);
+                out_res->highlight_x = p.x;
+                out_res->highlight_y = 70;
+                out_res->highlight_z = p.z;
+                out_res->highlight_distance = d;
+                out_res->highlight_scenic_score = 75;
+                out_res->highlight_building_score = 78;
+                snprintf(out_res->highlight_tp_command, sizeof(out_res->highlight_tp_command), "/tp %d ~ %d", p.x, p.z);
+                snprintf(out_res->highlight_description, sizeof(out_res->highlight_description),
+                         "تم العثور على %s على بُعد %.0fم من نقطة البداية.", direct_targets[i].name_ar, d);
+                snprintf(out_res->highlight_description_en, sizeof(out_res->highlight_description_en),
+                         "Verified %s located %.0fm from world spawn.", direct_targets[i].name_en, d);
+                snprintf(out_res->highlight_primary_biome, sizeof(out_res->highlight_primary_biome), "Overworld");
+                *out_score = 155 - (int)(d * 0.05);
+                *out_is_stier = (d <= 350.0);
+                return 1;
+            }
+            return 0;
+        }
+    }
+
     return 0;
 }
 
