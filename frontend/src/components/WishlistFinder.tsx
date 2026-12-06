@@ -68,6 +68,14 @@ const QUICK_COMBOS: QuickCombo[] = [
     maxDistance: 1000,
   },
   {
+    id: 'stronghold_village',
+    ar: '👁️ بوابة الإند + قرية',
+    en: '👁️ Stronghold + Village',
+    structures: ['Stronghold', 'Village'],
+    biomes: [],
+    maxDistance: 1800,
+  },
+  {
     id: 'trial_ancient',
     ar: '⚔️ غرف محاكمة + مدينة قديمة',
     en: '⚔️ Trial Chambers + Ancient City',
@@ -108,6 +116,7 @@ const BIOME_ICONS: Record<SupportedBiomeId, string> = {
 
 const STRUCTURE_ICONS: Record<SupportedStructureId, string> = {
   Village: '🏘️',
+  Stronghold: '👁️',
   'Woodland Mansion': '🏰',
   'Ancient City': '🏛️',
   'Trial Chambers': '⚔️',
@@ -517,27 +526,29 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
                 </div>
 
                 <div>
-                  <label className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
+                  <label htmlFor="wishlist-version" className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
                     {isAr ? 'إصدار ماينكرافت' : 'Version'}
                   </label>
                   <select
+                    id="wishlist-version"
                     value={version}
                     onChange={(e) => handleVersionSelect(e.target.value)}
                     className="w-full mc-slot px-2.5 py-1.5 text-xs font-mc-mono text-white outline-none"
                   >
                     {SUPPORTED_VERSIONS.map((v) => (
                       <option key={v} value={v} className="bg-[#1E293B]">
-                        {v}
+                        {v === '1.21.4' ? '1.21.4 – 26.3' : v}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
+                  <label htmlFor="wishlist-direction" className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
                     {isAr ? 'الاتجاه من البداية' : 'Direction'}
                   </label>
                   <select
+                    id="wishlist-direction"
                     value={direction}
                     onChange={(e) => setDirection(e.target.value as 'any' | CardinalDirection)}
                     className="w-full mc-slot px-2.5 py-1.5 text-xs font-mc-mono text-white outline-none"

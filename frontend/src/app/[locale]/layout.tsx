@@ -23,8 +23,8 @@ export async function generateMetadata({
     : 'SeedLens — مكتشف ومحلل بذور ماين كرافت | Minecraft Seed Intelligence';
 
   const description = isEn
-    ? 'High-performance Minecraft Java Edition seed intelligence and GIS analyzer (1.18.2–1.21.4) powered by a deterministic C99/Cubiomes engine.'
-    : 'محرك استكشاف التجمعات الهيكلية والعواصم التجارية والمدن القديمة وغرف المحاكمة في ماين كرافت جافا (1.18.2–1.21.4) عبر محرك Cubiomes القطعي 64-بت.';
+    ? 'High-performance Minecraft Java Edition seed intelligence and GIS analyzer (1.18.2–26.3 / 1.21.4) powered by a deterministic C99/Cubiomes engine.'
+    : 'محرك استكشاف التجمعات الهيكلية والعواصم التجارية والمدن القديمة وغرف المحاكمة وبوابات الإند في ماين كرافت جافا (1.18.2–26.3) عبر محرك Cubiomes القطعي 64-بت.';
 
   return {
     title: {

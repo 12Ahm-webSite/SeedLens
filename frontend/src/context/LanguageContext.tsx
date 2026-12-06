@@ -106,6 +106,8 @@ export function LanguageProvider({
         return t.structTrailRuins;
       case 'Trial Chambers':
         return t.structTrialChambers;
+      case 'Stronghold':
+        return 'بوابة الإند (Stronghold)';
       default:
         return struct;
     }

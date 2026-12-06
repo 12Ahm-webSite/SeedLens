@@ -1,4 +1,4 @@
-import { analyzeSeed, findDreamSeed } from '@/lib/api';
+import { analyzeSeed, findDreamSeed, reportWasmTelemetry } from '@/lib/api';
 import { DEFAULT_VERSION, generateRandomSeed64, getVersionFeatures, validateVersion } from '@/lib/validation';
 import type { AnalyzeSuccessResponse, PlaystylePresetId, WishlistQuery } from '@/types/seedlens';
 
@@ -10,6 +10,7 @@ export type SupportedStructureId =
   | 'Village'
   | 'Woodland Mansion'
   | 'Ancient City'
+  | 'Stronghold'
   | 'Desert Pyramid'
   | 'Jungle Temple'
   | 'Pillager Outpost'
@@ -97,6 +98,7 @@ export interface SmartSearchCandidateResult {
 
 export const STRUCTURE_CATALOG: { id: SupportedStructureId; ar: string; en: string; minVersion?: string }[] = [
   { id: 'Village', ar: 'قرية', en: 'Village' },
+  { id: 'Stronghold', ar: 'بوابة الإند (Stronghold)', en: 'Stronghold (End Portal)' },
   { id: 'Woodland Mansion', ar: 'قصر الغابة (مانشن)', en: 'Woodland Mansion' },
   { id: 'Ancient City', ar: 'مدينة قديمة', en: 'Ancient City', minVersion: '1.19.4' },
   { id: 'Trial Chambers', ar: 'غرف المحاكمة', en: 'Trial Chambers', minVersion: '1.21.1' },
@@ -120,6 +122,7 @@ export const BIOME_CATALOG: { id: SupportedBiomeId; ar: string; en: string; minV
 
 const STRUCTURE_PATTERNS: { id: SupportedStructureId; re: RegExp }[] = [
   { id: 'Village', re: /\bvillages?\b|قرية|القرية|قرى|قرويين|القرى|عاصمة تجارية|تجمع القرى/i },
+  { id: 'Stronghold', re: /\bstrongholds?\b|\bend portal\b|بوابة الإند|سترونق هولد|سترونج هولد/i },
   { id: 'Woodland Mansion', re: /\bmansions?\b|woodland mansion|قصر الغابة|قصر|مانشن|القصر/i },
   { id: 'Ancient City', re: /\bancient cit(?:y|ies)\b|deep dark|مدينة قديمة|المدينة القديمة|مدن قديمة|أعماق|سكالك/i },
   { id: 'Trial Chambers', re: /\btrial chambers?\b|trial|غرف محاكمة|غرفة محاكمة|غرف المحاكمة|تريال/i },
@@ -142,8 +145,6 @@ const BIOME_PATTERNS: { id: SupportedBiomeId; re: RegExp }[] = [
 ];
 
 const UNSUPPORTED_PATTERNS: { label: string; re: RegExp }[] = [
-  { label: 'Nether Fortress / Bastion', re: /\bnether fortress\b|\bbastion\b|قلعة النذر|باستيون|نذر/i },
-  { label: 'Stronghold / End Portal', re: /\bstronghold\b|\bend portal\b|بوابة الإند|سترونق هولد/i },
   { label: 'Custom Towers / Docks / Castles', re: /\bdocks?\b|\bwatchtowers?\b|رصيف بحري|ميناء/i },
 ];
 
@@ -196,7 +197,7 @@ export function parseNaturalSeedRequest(
 
   let version = validateVersion(defaultVersion).version;
   let versionExplicit = false;
-  const verMatch = normalized.match(/\b(1\.(?:18|19|20|21)(?:\.\d)?)\b/);
+  const verMatch = normalized.match(/\b((?:1\.(?:18|19|20|21)(?:\.\d{1,2})?)|(?:26\.[1-3]))\b/);
   if (verMatch) {
     const resolved = validateVersion(verMatch[1]);
     if (resolved.valid) {
@@ -428,6 +429,18 @@ export function evaluateSeedAgainstCriteria(
         z: ds.z,
         dist: ds.distance_to_spawn,
         status: ds.viability_status || 'biome_viable',
+      });
+    }
+  }
+  for (const sh of analysis.strongholds?.structures || []) {
+    const key = `Stronghold:${sh.x}:${sh.z}`;
+    if (!allStructures.has(key)) {
+      allStructures.set(key, {
+        type: 'Stronghold',
+        x: sh.x,
+        z: sh.z,
+        dist: sh.distance_to_spawn,
+        status: 'biome_viable',
       });
     }
   }
@@ -769,6 +782,7 @@ const STRUCTURE_TO_WASM_CATEGORY: Partial<Record<SupportedStructureId, string>> 
   'Trial Chambers': 'trial_or_abyssal',
   'Ancient City': 'abyssal_hub',
   Village: 'trading_metropolis',
+  Stronghold: 'stronghold',
   'Woodland Mansion': 'woodland_mansion',
   'Desert Pyramid': 'desert_pyramid',
   'Jungle Temple': 'jungle_temple',
@@ -834,7 +848,7 @@ export async function executeSmartSeedSearch(
     );
 
     try {
-      const fastMatch = await findDreamSeed(wishlistQuery);
+      const fastMatch = await findDreamSeed(wishlistQuery, { silentTelemetry: true });
       engineSeedsScanned += Math.max(1, fastMatch?.seedsEvaluatedCount || 0);
       if (fastMatch?.seed) pushUnique(fastMatch.seed);
     } catch {
@@ -863,7 +877,11 @@ export async function executeSmartSeedSearch(
       engineSeedsScanned + deepEvaluated
     );
     try {
-      const analysis = await analyzeSeed({ seed: candidateSeed, version: criteria.version });
+      const analysis = await analyzeSeed({
+        seed: candidateSeed,
+        version: criteria.version,
+        silentTelemetry: true,
+      });
       const scored = evaluateSeedAgainstCriteria(analysis, criteria);
       if (scored.matchPercent > 0 || criteria.unsupportedMentions.length > 0) {
         evaluated.push(scored);
@@ -882,15 +900,22 @@ export async function executeSmartSeedSearch(
     !signal?.aborted
   ) {
     try {
-      const anomalyMatch = await findDreamSeed({
-        playstylePreset: 'glitch_hunter',
-        anomalyCategory: 'any',
-        version: criteria.version,
-      });
+      const anomalyMatch = await findDreamSeed(
+        {
+          playstylePreset: 'glitch_hunter',
+          anomalyCategory: 'any',
+          version: criteria.version,
+        },
+        { silentTelemetry: true }
+      );
       engineSeedsScanned += Math.max(1, anomalyMatch?.seedsEvaluatedCount || 0);
       if (anomalyMatch?.seed && !seen.has(anomalyMatch.seed)) {
         deepEvaluated++;
-        const analysis = await analyzeSeed({ seed: anomalyMatch.seed, version: criteria.version });
+        const analysis = await analyzeSeed({
+          seed: anomalyMatch.seed,
+          version: criteria.version,
+          silentTelemetry: true,
+        });
         const scored = evaluateSeedAgainstCriteria(analysis, criteria);
         if (scored.matchPercent > 0) evaluated.push(scored);
       }
@@ -909,9 +934,20 @@ export async function executeSmartSeedSearch(
     return (a.clusterSpanMeters ?? Infinity) - (b.clusterSpanMeters ?? Infinity);
   });
 
+  const elapsedMs = Math.round(performance.now() - t0);
+  if (!signal?.aborted) {
+    reportWasmTelemetry({
+      action: 'track_find',
+      preset: criteria.presetHint || 'custom',
+      version: criteria.version,
+      matchedSeed: evaluated[0]?.seed || '',
+      latencyMs: elapsedMs,
+    });
+  }
+
   return {
     results: evaluated.slice(0, 5),
     seedsScanned: engineSeedsScanned + deepEvaluated,
-    elapsedMs: Math.round(performance.now() - t0),
+    elapsedMs,
   };
 }

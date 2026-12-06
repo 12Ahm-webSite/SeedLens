@@ -63,7 +63,7 @@ export default function AnalysisResults({
   const [selectedClusterId, setSelectedClusterId] = useState<number | null>(null);
   const [selectedLandmarkId, setSelectedLandmarkId] = useState<number | null>(null);
 
-  const { minecraft_version, summary, clusters, search, discovery, landmarks, anomalies, nether } = data;
+  const { minecraft_version, summary, clusters, search, discovery, landmarks, anomalies, nether, strongholds } = data;
   const canonicalSeed = resolveCanonicalSeedString(data);
 
   const getPreferredDefaultTab = (): 'clusters' | 'landmarks' | 'all' | 'nether' => {
@@ -263,7 +263,18 @@ export default function AnalysisResults({
   );
 
   const keyNearbyStructures = useMemo(() => {
-    if (!discovery?.structures) return [];
+    const picked: { type: string; x: number; z: number; dist: number; labelAr: string }[] = [];
+    if (strongholds?.structures?.[0]) {
+      const sh = strongholds.structures[0];
+      picked.push({
+        type: 'Stronghold',
+        x: sh.x,
+        z: sh.z,
+        dist: Math.round(sh.distance_to_spawn),
+        labelAr: 'بوابة الإند',
+      });
+    }
+    if (!discovery?.structures) return picked;
     const priorityTypes = [
       'Woodland Mansion',
       'Ancient City',
@@ -272,7 +283,6 @@ export default function AnalysisResults({
       'Pillager Outpost',
       'Ocean Monument',
     ];
-    const picked: { type: string; x: number; z: number; dist: number; labelAr: string }[] = [];
     const labelMap: Record<string, string> = {
       'Woodland Mansion': 'قصر الغابة',
       'Ancient City': 'مدينة قديمة',
@@ -296,7 +306,7 @@ export default function AnalysisResults({
       }
     }
     return picked.slice(0, 4);
-  }, [discovery]);
+  }, [discovery, strongholds]);
 
   const seedStrengthBonusNote = useMemo(() => {
     const notesAr: string[] = [];
@@ -1105,6 +1115,7 @@ export default function AnalysisResults({
               discovery={discovery}
               landmarks={landmarks}
               anomalies={anomalies}
+              strongholds={strongholds}
               selectedClusterId={selectedClusterId}
               onSelectCluster={handleMapSelectCluster}
               selectedLandmarkId={selectedLandmarkId}
@@ -1220,6 +1231,7 @@ export default function AnalysisResults({
             discovery={discovery}
             landmarks={landmarks}
             anomalies={anomalies}
+            strongholds={strongholds}
             selectedClusterId={selectedClusterId}
             onSelectCluster={handleMapSelectCluster}
             selectedLandmarkId={selectedLandmarkId}

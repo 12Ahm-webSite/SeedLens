@@ -10,6 +10,7 @@ import type {
   DiscoverySummary,
   LandmarksSummary,
   LandmarkSpot,
+  StrongholdsResult,
 } from '@/types/seedlens';
 import { getStructureMetadata } from '@/components/StructureBadge';
 import { Compass } from 'lucide-react';
@@ -39,6 +40,7 @@ interface SeedMapInnerProps {
   discovery?: DiscoverySummary;
   landmarks?: LandmarksSummary;
   anomalies?: import('@/types/seedlens').AnomaliesSummary;
+  strongholds?: StrongholdsResult;
   selectedClusterId?: number | null;
   onSelectCluster?: (clusterId: number) => void;
   selectedLandmarkId?: number | null;
@@ -259,6 +261,22 @@ function getStructureIconHtml(type: string): string {
       </div>
     `;
   }
+  if (norm.includes('stronghold')) {
+    return `
+      <div style="
+        width:24px; height:24px;
+        background:#022C22; border:1.5px solid #10B981;
+        box-shadow:0 0 7px rgba(16,185,129,0.75), 1px 1px 0 #000;
+        display:flex; align-items:center; justify-content:center;
+        cursor:pointer;
+      ">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+          <circle cx="12" cy="12" r="3" fill="#34D399"/>
+        </svg>
+      </div>
+    `;
+  }
   const meta = getStructureMetadata(type);
   return `
     <div style="
@@ -282,6 +300,7 @@ export default function SeedMapInner({
   discovery,
   landmarks,
   anomalies,
+  strongholds,
   selectedClusterId,
   onSelectCluster,
   selectedLandmarkId,
@@ -1021,6 +1040,46 @@ export default function SeedMapInner({
       });
     }
 
+    // Strongholds (End Portal Fortresses in Rings 1-2)
+    if (strongholds?.structures && structureLayersRef.current) {
+      strongholds.structures.forEach((sh) => {
+        if (Math.abs(sh.x) > 5500 || Math.abs(sh.z) > 5500) return;
+        const shLatLng = mcToLatLng(sh.x, sh.z);
+        const shIcon = L.divIcon({
+          className: 'stronghold-pin',
+          html: getStructureIconHtml('Stronghold'),
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+          tooltipAnchor: [0, -8],
+        });
+        const shTitle = locale === 'ar' ? `بوابة الإند (Stronghold #${sh.ring})` : `Stronghold (Ring ${sh.ring})`;
+        const shMarker = L.marker(shLatLng, { icon: shIcon, zIndexOffset: 720, title: `${shTitle} (${sh.x}, ${sh.z})` });
+        shMarker.bindPopup(`
+          <div style="background:#C6C6C6; color:#1E1E1E; padding:10px; font-family:monospace; font-size:11px; min-width:205px; border-top:2px solid #FFF; border-left:2px solid #FFF; border-right:2px solid #555; border-bottom:2px solid #555; box-shadow:2px 2px 0 #000;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+              <span style="font-weight:bold; font-size:12px; color:#047857;">👁️ ${shTitle}</span>
+              <span style="font-size:9px; background:#022C22; color:#34D399; padding:1px 4px; font-weight:bold;">RING ${sh.ring}</span>
+            </div>
+            <div style="background:#8B8B8B; color:#FFFFFF; padding:4px 6px; border-top:1px solid #373737; border-left:1px solid #373737; border-right:1px solid #FFF; border-bottom:1px solid #FFF; margin-bottom:6px; font-weight:bold;" dir="ltr">
+              X: ${sh.x} &nbsp;|&nbsp; Z: ${sh.z}
+            </div>
+            <div style="color:#555555; font-size:10px; margin-bottom:6px; font-weight:bold;">
+              Spawn Dist: ${sh.distance_to_spawn.toFixed(0)}m
+            </div>
+            <button
+              onclick="navigator.clipboard.writeText('/tp ${sh.x} ~ ${sh.z}'); const b=this; const prev=b.textContent; b.textContent='${locale === 'ar' ? '✓ تم النسخ!' : '✓ Copied!'}'; setTimeout(()=>b.textContent=prev,1500);"
+              style="width:100%; background:#047857; color:#FFFFFF; border-top:2px solid #34D399; border-left:2px solid #34D399; border-right:2px solid #065F46; border-bottom:2px solid #065F46; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
+            >
+              Copy /tp ${sh.x} ~ ${sh.z}
+            </button>
+          </div>
+        `);
+        if (structureLayersRef.current) {
+          shMarker.addTo(structureLayersRef.current);
+        }
+      });
+    }
+
     // Worldgen Anomalies (Glitches & Broken Seeds)
     if (anomalies?.items && landmarksLayersRef.current) {
       anomalies.items.forEach((an) => {
@@ -1075,7 +1134,7 @@ export default function SeedMapInner({
         }
       });
     }
-  }, [clusters, discovery, landmarks, anomalies, onSelectCluster, onSelectLandmark, locale, t, translateCategory, translateStructure, version, edition]);
+  }, [clusters, discovery, landmarks, anomalies, strongholds, onSelectCluster, onSelectLandmark, locale, t, translateCategory, translateStructure, version, edition]);
 
   // Update only selected cluster highlight without tearing down 400+ map markers
   useEffect(() => {
@@ -1343,6 +1402,10 @@ export default function SeedMapInner({
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 bg-[#261B05] border border-[#FBBF24] shrink-0" />
                   <span>{t.legendPyramid}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 bg-[#022C22] border border-[#10B981] shrink-0" />
+                  <span>{locale === 'ar' ? 'بوابة الإند' : 'Stronghold'}</span>
                 </div>
               </div>
             </div>

@@ -187,5 +187,13 @@ int seedlens_analyze(
         result
     );
 
+    /* Collect Strongholds (Overworld End Portal Fortresses in Rings 1-2) */
+    collect_strongholds_internal(
+        (uint64_t)seed,
+        profile,
+        spawn_pos,
+        result
+    );
+
     return 0;
 }

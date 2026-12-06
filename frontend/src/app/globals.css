@@ -290,6 +290,39 @@ html[lang="ar"] .tracking-widest {
   }
 }
 
+@keyframes mcEnchantSweep {
+  0%,
+  55% {
+    transform: translateX(-140%);
+  }
+  100% {
+    transform: translateX(140%);
+  }
+}
+
+.mc-enchant-glint {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 1px 1px 0px #000000, 0 0 10px rgba(137, 189, 68, 0.22);
+}
+
+.mc-enchant-glint::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(137, 189, 68, 0.16) 44%,
+    rgba(250, 219, 68, 0.22) 50%,
+    rgba(137, 189, 68, 0.16) 56%,
+    transparent 80%
+  );
+  transform: translateX(-140%);
+  animation: mcEnchantSweep 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
 .animate-fade-in {
   animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
@@ -315,6 +348,10 @@ html[lang="ar"] .tracking-widest {
   .mc-btn-green,
   [data-clock-dial] {
     transition: none !important;
+  }
+  .mc-enchant-glint::after {
+    animation: none !important;
+    display: none;
   }
 }
 

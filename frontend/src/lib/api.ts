@@ -9,11 +9,12 @@ export interface AnalyzeSeedParams {
   seed: string;
   version?: string;
   edition?: 'java' | 'bedrock';
+  silentTelemetry?: boolean;
 }
 
 const isStaticOnly = process.env.NEXT_PUBLIC_STATIC_EXPORT === '1';
 
-function reportWasmTelemetry(payload: Record<string, unknown>): void {
+export function reportWasmTelemetry(payload: Record<string, unknown>): void {
   if (isStaticOnly || typeof window === 'undefined') return;
   fetch('/api/analytics', {
     method: 'POST',
@@ -27,18 +28,21 @@ export async function analyzeSeed({
   seed,
   version = '1.20.6',
   edition = 'java',
+  silentTelemetry = false,
 }: AnalyzeSeedParams): Promise<AnalyzeSuccessResponse> {
   if (typeof window !== 'undefined') {
     try {
       const t0 = performance.now();
       const res = await analyzeSeedWasm(seed, version, edition);
-      reportWasmTelemetry({
-        action: 'track_analyze',
-        seed: res.seed_string || seed,
-        version,
-        edition: 'java',
-        latencyMs: Math.max(1, Math.round(performance.now() - t0)),
-      });
+      if (!silentTelemetry) {
+        reportWasmTelemetry({
+          action: 'track_analyze',
+          seed: res.seed_string || seed,
+          version,
+          edition: 'java',
+          latencyMs: Math.max(1, Math.round(performance.now() - t0)),
+        });
+      }
       return res;
     } catch (wasmErr) {
       if (isStaticOnly) {
@@ -71,12 +75,13 @@ export async function analyzeSeed({
 }
 
 export async function findDreamSeed(
-  query: WishlistQuery
+  query: WishlistQuery,
+  options?: { silentTelemetry?: boolean }
 ): Promise<WishlistMatchResult> {
   if (typeof window !== 'undefined') {
     try {
       const res = await findDreamSeedWasm(query);
-      if (res?.seed) {
+      if (res?.seed && !options?.silentTelemetry) {
         reportWasmTelemetry({
           action: 'track_find',
           preset: res.matchedPreset || 'custom',

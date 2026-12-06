@@ -307,15 +307,17 @@ export async function recordVisit(
       data.human_visits = (data.human_visits || 0) + 1;
     }
 
-    if (visitorHash) {
-      if (!data.visitor_hashes) data.visitor_hashes = {};
-      if (!data.visitor_hashes[visitorHash]) {
-        data.visitor_hashes[visitorHash] = new Date().toISOString();
-        trimVisitorHashes(data.visitor_hashes);
+    if (!metadata?.isBot) {
+      if (visitorHash) {
+        if (!data.visitor_hashes) data.visitor_hashes = {};
+        if (!data.visitor_hashes[visitorHash]) {
+          data.visitor_hashes[visitorHash] = new Date().toISOString();
+          trimVisitorHashes(data.visitor_hashes);
+          data.unique_visitors = (data.unique_visitors || 0) + 1;
+        }
+      } else {
         data.unique_visitors = (data.unique_visitors || 0) + 1;
       }
-    } else {
-      data.unique_visitors = (data.unique_visitors || 0) + 1;
     }
 
     if (metadata?.edition === 'bedrock') {

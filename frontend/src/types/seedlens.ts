@@ -192,6 +192,19 @@ export interface NetherResult {
   structures: NetherStructure[];
 }
 
+export interface StrongholdStructure {
+  ring: number;
+  x: number;
+  z: number;
+  distance_to_origin: number;
+  distance_to_spawn: number;
+}
+
+export interface StrongholdsResult {
+  total_found: number;
+  structures: StrongholdStructure[];
+}
+
 export interface SeedLensResult {
   schema_version?: number;
   seed: number | string;
@@ -205,6 +218,7 @@ export interface SeedLensResult {
   landmarks?: LandmarksSummary;
   anomalies?: AnomaliesSummary;
   nether?: NetherResult;
+  strongholds?: StrongholdsResult;
   interpreted_seed?: string;
 }
 

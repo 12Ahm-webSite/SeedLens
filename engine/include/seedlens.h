@@ -267,6 +267,18 @@ typedef struct {
             double distance_to_spawn_portal;
         } structures[128];
     } nether;
+
+    /* Strongholds (End Portal Fortresses in Overworld rings 1-2) */
+    struct {
+        int total_found;
+        struct {
+            int ring;
+            int x;
+            int z;
+            double distance_to_origin;
+            double distance_to_spawn;
+        } structures[16];
+    } strongholds;
 } SeedLensAnalysisResult;
 
 /* API functions */

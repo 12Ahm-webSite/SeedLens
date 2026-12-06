@@ -390,6 +390,23 @@ char *seedlens_result_to_json(const SeedLensAnalysisResult *result)
         jbuf_printf(&b, "      }%s\n", (i + 1 < result->nether.total_found) ? "," : "");
     }
     jbuf_append(&b, "    ]\n");
+    jbuf_append(&b, "  },\n");
+
+    /* Strongholds (End Portal Fortresses in Overworld rings 1-2) */
+    jbuf_append(&b, "  \"strongholds\": {\n");
+    jbuf_printf(&b, "    \"total_found\": %d,\n", result->strongholds.total_found);
+    jbuf_append(&b, "    \"structures\": [\n");
+    for (int i = 0; i < result->strongholds.total_found; i++)
+    {
+        jbuf_append(&b, "      {\n");
+        jbuf_printf(&b, "        \"ring\": %d,\n", result->strongholds.structures[i].ring);
+        jbuf_printf(&b, "        \"x\": %d,\n", result->strongholds.structures[i].x);
+        jbuf_printf(&b, "        \"z\": %d,\n", result->strongholds.structures[i].z);
+        jbuf_printf(&b, "        \"distance_to_origin\": %.1f,\n", result->strongholds.structures[i].distance_to_origin);
+        jbuf_printf(&b, "        \"distance_to_spawn\": %.1f\n", result->strongholds.structures[i].distance_to_spawn);
+        jbuf_printf(&b, "      }%s\n", (i + 1 < result->strongholds.total_found) ? "," : "");
+    }
+    jbuf_append(&b, "    ]\n");
     jbuf_append(&b, "  }\n");
     jbuf_append(&b, "}\n");
 

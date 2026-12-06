@@ -13,6 +13,7 @@ import {
   Castle,
   Landmark,
   Swords,
+  Eye,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 
@@ -120,6 +121,15 @@ export function getStructureMetadata(type: string): {
         bgClass: 'bg-[#C6C6C6]',
         borderClass: 'border-t border-l border-[#FFFFFF] border-b border-r border-[#555555]',
         textClass: 'text-[#C2410C] font-bold',
+      };
+    case 'Stronghold':
+      return {
+        label: 'Stronghold',
+        icon: Eye,
+        color: '#10B981',
+        bgClass: 'bg-[#C6C6C6]',
+        borderClass: 'border-t border-l border-[#FFFFFF] border-b border-r border-[#555555]',
+        textClass: 'text-[#047857] font-bold',
       };
     default:
       return {

@@ -29,7 +29,7 @@ typedef struct {
 typedef struct {
     const char *canonical_name;      /* e.g. "1.20.6" */
     const char *display_name;        /* e.g. "Minecraft Java 1.20.6" */
-    const char *aliases[10];         /* {"1.20.6", "1.20", NULL} */
+    const char *aliases[24];         /* {"1.20.6", "1.20", NULL} */
     int mc_enum;                     /* Cubiomes MCVersion enum */
     const StructureTarget *targets;  /* Useful v3.1 scoring targets (5 core structures) */
     int target_count;                /* number of scoring targets */
@@ -147,6 +147,13 @@ int collect_anomalies_internal(
 );
 
 int collect_nether_structures_internal(
+    uint64_t seed,
+    const VersionProfile *profile,
+    Pos spawn_pos,
+    SeedLensAnalysisResult *result
+);
+
+int collect_strongholds_internal(
     uint64_t seed,
     const VersionProfile *profile,
     Pos spawn_pos,

@@ -105,7 +105,11 @@ static const VersionProfile supported_profiles[] = {
     {
         .canonical_name = "1.21.4",
         .display_name = "Minecraft Java 1.21.4",
-        .aliases = {"1.21.4", "1.21-wd", "winter-drop", NULL},
+        .aliases = {
+            "1.21.4", "1.21-wd", "winter-drop",
+            "1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10", "1.21.11",
+            "26.1", "26.2", "26.3", NULL
+        },
         .mc_enum = MC_1_21_WD,
         .targets = targets_standard,
         .target_count = (int)TARGETS_STANDARD_COUNT,

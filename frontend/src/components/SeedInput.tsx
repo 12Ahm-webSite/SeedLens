@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   Compass,
   ArrowRight,
@@ -12,7 +13,11 @@ import {
   Copy,
   Check,
 } from 'lucide-react';
-import { SUPPORTED_VERSIONS, validateAndResolveSeed } from '@/lib/validation';
+import {
+  SUPPORTED_VERSIONS,
+  formatVersionOptionLabel,
+  validateAndResolveSeed,
+} from '@/lib/validation';
 import { useLanguage } from '@/context/LanguageContext';
 
 interface SeedInputProps {
@@ -253,7 +258,7 @@ export default function SeedInput({
               >
                 {SUPPORTED_VERSIONS.map((v) => (
                   <option key={v} value={v} className="bg-[#4A4A4A] dark:bg-[#1E2128] text-[#FFFFFF]">
-                    {`Minecraft Java ${v}`}
+                    {formatVersionOptionLabel(v)}
                   </option>
                 ))}
               </select>
@@ -302,6 +307,43 @@ export default function SeedInput({
             </span>
           </div>
         )}
+
+        {/* Quick 1-Click Demo Seeds (Fixes cold-start friction) */}
+        <div className="mt-3 pt-3 border-t border-[#A8A8A8] dark:border-[#2E3342] flex flex-wrap items-center justify-between gap-2 text-xs font-mc-mono">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[#4E4E4E] dark:text-[#94A3B8] font-bold">
+              {locale === 'ar' ? 'جرّب فوراً:' : 'Try Instant Seed:'}
+            </span>
+            {[
+              { seed: '739208174635920481', ver: '1.21.4', ar: '🌸 فوهة كرز', en: '🌸 Cherry Caldera' },
+              { seed: '2026', ver: '1.21.4', ar: '💎 4 هياكل متقاربة', en: '💎 Quad Hub (2026)' },
+              { seed: '123456789', ver: '1.21.4', ar: '🏘️ 3 قرى ومخفر', en: '🏘️ 3 Villages & Outpost' },
+              { seed: '107038380838084', ver: '1.21.4', ar: '🌀 قلتش مناجم', en: '🌀 Mineshaft Glitch' },
+            ].map((demo) => (
+              <button
+                key={demo.seed}
+                type="button"
+                disabled={isLoading}
+                onClick={() => {
+                  setSeed(demo.seed);
+                  setTextConversionNote(null);
+                  setClientError(null);
+                  onVersionChange(demo.ver);
+                  onAnalyze(demo.seed, demo.ver);
+                }}
+                className="mc-button px-2.5 py-1 text-[11px] font-bold text-[#1E1E1E] dark:text-[#E2E8F0] hover:text-[#2E4B14] dark:hover:text-[#89BD44] cursor-pointer disabled:opacity-50"
+              >
+                {locale === 'ar' ? demo.ar : demo.en}
+              </button>
+            ))}
+          </div>
+          <Link
+            href={locale === 'en' ? '/en/seeds' : '/ar/seeds'}
+            className="text-[11px] font-bold text-[#2E4B14] dark:text-[#89BD44] hover:underline"
+          >
+            {locale === 'ar' ? 'تصفح موسوعة البذور ←' : 'Browse Seed Catalog →'}
+          </Link>
+        </div>
 
         {/* Error message */}
         {displayError && (

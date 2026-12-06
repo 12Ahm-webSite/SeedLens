@@ -8,6 +8,7 @@ import type {
   WorldSpawn,
   DiscoverySummary,
   LandmarksSummary,
+  StrongholdsResult,
 } from '@/types/seedlens';
 import { Compass } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -22,6 +23,7 @@ interface SeedMapProps {
   discovery?: DiscoverySummary;
   landmarks?: LandmarksSummary;
   anomalies?: import('@/types/seedlens').AnomaliesSummary;
+  strongholds?: StrongholdsResult;
   selectedClusterId?: number | null;
   onSelectCluster?: (clusterId: number) => void;
   selectedLandmarkId?: number | null;

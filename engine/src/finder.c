@@ -367,7 +367,56 @@ static int match_cluster_category_fast(
         return 0;
     }
 
-    /* 6. Generalized single-structure fallback for all Reverse Seed Finder targets */
+    /* 6. Fast Stronghold ring-1 matching when requested */
+    if (strcmp(cl_cat, "stronghold") == 0)
+    {
+        StrongholdIter sh;
+        initFirstStronghold(&sh, profile->mc_enum, seed);
+        double best_d = 1e9;
+        Pos best_p = {0, 0};
+        int found_sh = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            nextStronghold(&sh, g);
+            double d = distance_xy(sh.pos.x, sh.pos.z, spawn_pos.x, spawn_pos.z);
+            if (d <= (double)(max_dist < 1800 ? 1800 : max_dist) && d < best_d)
+            {
+                best_d = d;
+                best_p = sh.pos;
+                found_sh = 1;
+            }
+        }
+        if (found_sh)
+        {
+            memset(out_res, 0, sizeof(*out_res));
+            snprintf(out_res->version, sizeof(out_res->version), "%s", version_str);
+            snprintf(out_res->matched_preset, sizeof(out_res->matched_preset), "%s", preset_str);
+            out_res->found = 1;
+            out_res->seed = (int64_t)seed;
+            snprintf(out_res->highlight_type, sizeof(out_res->highlight_type), "discovery");
+            snprintf(out_res->highlight_title, sizeof(out_res->highlight_title), "بوابة الإند (Stronghold)");
+            snprintf(out_res->highlight_name, sizeof(out_res->highlight_name), "Stronghold (End Portal)");
+            snprintf(out_res->highlight_category, sizeof(out_res->highlight_category), "Stronghold");
+            out_res->highlight_x = best_p.x;
+            out_res->highlight_y = -20;
+            out_res->highlight_z = best_p.z;
+            out_res->highlight_distance = best_d;
+            out_res->highlight_scenic_score = 78;
+            out_res->highlight_building_score = 65;
+            snprintf(out_res->highlight_tp_command, sizeof(out_res->highlight_tp_command), "/tp %d ~ %d", best_p.x, best_p.z);
+            snprintf(out_res->highlight_description, sizeof(out_res->highlight_description),
+                     "بوابة الإند (Stronghold) موثقة في الحلقة الأولى على بُعد %.0fم من الـ Spawn.", best_d);
+            snprintf(out_res->highlight_description_en, sizeof(out_res->highlight_description_en),
+                     "Verified Ring-1 Stronghold & End Portal %.0fm from world spawn.", best_d);
+            snprintf(out_res->highlight_primary_biome, sizeof(out_res->highlight_primary_biome), "Underground Stronghold");
+            *out_score = 165 - (int)(best_d * 0.04);
+            *out_is_stier = (best_d <= 1400.0);
+            return 1;
+        }
+        return 0;
+    }
+
+    /* 7. Generalized single-structure fallback for all Reverse Seed Finder targets */
     const struct {
         const char *key;
         int type;

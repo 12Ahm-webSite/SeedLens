@@ -10,6 +10,12 @@ export type SupportedVersion = (typeof SUPPORTED_VERSIONS)[number];
 export const DEFAULT_VERSION: SupportedVersion = '1.20.6';
 export const SUPPORTED_EDITIONS = ['java'] as const;
 
+export function formatVersionOptionLabel(version: string): string {
+  return version === '1.21.4'
+    ? 'Minecraft Java 1.21.4 – 26.3'
+    : `Minecraft Java ${version}`;
+}
+
 export function resolveCanonicalSeedString(data: {
   seed_string?: unknown;
   seed?: unknown;
@@ -180,7 +186,12 @@ export function validateVersion(version: unknown): {
   if (trimmedVersion === '1.21') {
     return { valid: true, version: '1.21.1' };
   }
-  if (trimmedVersion === '1.21-wd' || trimmedVersion === 'winter-drop') {
+  if (
+    trimmedVersion === '1.21-wd' ||
+    trimmedVersion === 'winter-drop' ||
+    /^1\.21\.(?:[5-9]|1[01])$/.test(trimmedVersion) ||
+    /^26\.[1-3]$/.test(trimmedVersion)
+  ) {
     return { valid: true, version: '1.21.4' };
   }
 

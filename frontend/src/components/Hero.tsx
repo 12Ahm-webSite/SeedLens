@@ -82,20 +82,20 @@ export default function Hero({
           <button
             type="button"
             onClick={() => setActiveMode('wishlist')}
-            className={`px-4 py-2.5 text-xs font-mc-heading uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] ${
+            className={`px-4 py-2.5 min-h-[44px] text-xs font-mc-heading uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] mc-enchant-glint ${
               activeMode === 'wishlist'
                 ? 'mc-btn-green shadow-[2px_2px_0_#000]'
-                : 'mc-button text-[#444] dark:text-[#CBD5E1]'
+                : 'mc-button text-[#1E1E1E] dark:text-[#E2E8F0] hover:border-[#89BD44]'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#FADB44] animate-pulse" />
+            <Sparkles className="w-3.5 h-3.5 text-[#FADB44] animate-pulse shrink-0" />
             <span>{t.tabWishlistFinder}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveMode('compare')}
-            className={`px-4 py-2.5 text-xs font-mc-heading uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] ${
+            className={`px-4 py-2.5 min-h-[44px] text-xs font-mc-heading uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-transform duration-100 active:translate-x-[1px] active:translate-y-[1px] ${
               activeMode === 'compare'
                 ? 'bg-[#2563EB] text-white border-t-2 border-l-2 border-[#60A5FA] border-r-2 border-b-2 border-[#1E3A8A] shadow-[2px_2px_0_#000]'
                 : 'mc-button text-[#444] dark:text-[#CBD5E1]'

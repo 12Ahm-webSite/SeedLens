@@ -311,3 +311,60 @@ int collect_nether_structures_internal(
     result->nether.total_found = count;
     return count;
 }
+
+int collect_strongholds_internal(
+    uint64_t seed,
+    const VersionProfile *profile,
+    Pos spawn_pos,
+    SeedLensAnalysisResult *result
+)
+{
+    if (!profile || !result) return 0;
+
+    result->strongholds.total_found = 0;
+
+    Generator g;
+    setupGenerator(&g, profile->mc_enum, 0);
+    applySeed(&g, DIM_OVERWORLD, seed);
+
+    StrongholdIter sh;
+    initFirstStronghold(&sh, profile->mc_enum, seed);
+
+    int count = 0;
+    const int target_strongholds = 9; /* Ring 1 (3) + Ring 2 (6) within Overworld */
+
+    for (int i = 0; i < target_strongholds && count < 16; i++)
+    {
+        int cur_ring = sh.ringnum + 1;
+        int more = nextStronghold(&sh, &g);
+
+        result->strongholds.structures[count].ring = cur_ring;
+        result->strongholds.structures[count].x = sh.pos.x;
+        result->strongholds.structures[count].z = sh.pos.z;
+        result->strongholds.structures[count].distance_to_origin =
+            sqrt((double)sh.pos.x * sh.pos.x + (double)sh.pos.z * sh.pos.z);
+        result->strongholds.structures[count].distance_to_spawn =
+            distance_xy((double)sh.pos.x, (double)sh.pos.z, (double)spawn_pos.x, (double)spawn_pos.z);
+        count++;
+
+        if (more <= 0) break;
+    }
+
+    /* Sort nearest to world spawn first */
+    for (int i = 0; i < count - 1; i++)
+    {
+        for (int j = i + 1; j < count; j++)
+        {
+            if (result->strongholds.structures[j].distance_to_spawn <
+                result->strongholds.structures[i].distance_to_spawn)
+            {
+                __typeof__(result->strongholds.structures[0]) tmp = result->strongholds.structures[i];
+                result->strongholds.structures[i] = result->strongholds.structures[j];
+                result->strongholds.structures[j] = tmp;
+            }
+        }
+    }
+
+    result->strongholds.total_found = count;
+    return count;
+}

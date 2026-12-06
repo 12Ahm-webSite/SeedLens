@@ -584,7 +584,7 @@ export const translations: Record<Locale, Translations> = {
 
     // Wishlist & Reverse Seed Finder
     tabAnalyzeSeed: 'فحص بذرة معينة',
-    tabWishlistFinder: '✨ مكتشف البذور العكسي',
+    tabWishlistFinder: 'مكتشف البذور العكسي',
     tabCompareSeeds: '⚖️ مقارنة بذرتين',
     tabCommunityVault: '🏛️ بذور المجتمع والمفضلة',
     wishlistHeroBadge: 'توليد وبحث عكسي ذكي // الجيل الرابع',
@@ -939,7 +939,7 @@ export const translations: Record<Locale, Translations> = {
 
     // Wishlist & Reverse Seed Finder
     tabAnalyzeSeed: 'Analyze Seed',
-    tabWishlistFinder: '✨ Wishlist Seed Finder',
+    tabWishlistFinder: 'Wishlist Seed Finder',
     tabCompareSeeds: '⚖️ Compare Seeds',
     tabCommunityVault: '🏛️ Community Vault & Bookmarks',
     wishlistHeroBadge: 'ACTIVE REVERSE SEARCH // V4 INTELLIGENCE',
