@@ -15,7 +15,7 @@ import {
 const REDIS_ANALYTICS_KEY = 'seedlens:analytics';
 const REDIS_COUNTERS_KEY = 'seedlens:analytics:counters';
 const REDIS_EVENTS_KEY = 'seedlens:analytics:events';
-const MAX_RECENT_EVENTS = 30;
+const MAX_RECENT_EVENTS = 200;
 const MAX_VISITOR_HASHES = 10000;
 let updateMutex: Promise<void> = Promise.resolve();
 
@@ -368,7 +368,7 @@ export async function recordVisit(
 
     if (!data.recent_events) data.recent_events = [];
     data.recent_events.unshift(event);
-    if (data.recent_events.length > 30) data.recent_events.pop();
+    if (data.recent_events.length > MAX_RECENT_EVENTS) data.recent_events.pop();
 
     if (isRedisConfigured()) {
       await Promise.all([

@@ -33,6 +33,7 @@ export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [rememberPin, setRememberPin] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
+  const [exporting, setExporting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
 
@@ -167,15 +168,191 @@ export default function AdminPage() {
     }
   };
 
-  const handleExportJson = () => {
-    if (!analytics) return;
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(analytics, null, 2));
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
-    downloadAnchor.setAttribute('download', `seedlens-analytics-${new Date().toISOString().split('T')[0]}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+  const regionNames =
+    typeof Intl !== 'undefined' && typeof Intl.DisplayNames !== 'undefined'
+      ? new Intl.DisplayNames(['ar'], { type: 'region' })
+      : null;
+
+  const formatCountryName = (code: string): string => {
+    if (code === 'LOCAL') return 'محلي (Localhost)';
+    if (code === 'UNKNOWN') return 'غير محدد';
+    try {
+      return regionNames?.of(code) || code;
+    } catch {
+      return code;
+    }
+  };
+
+  const computeDashboardSnapshot = (data: AnalyticsData) => {
+    const totalVisits = data.total_visits || 0;
+    const humanVisits = data.human_visits ?? totalVisits;
+    const botVisits = data.bot_visits || 0;
+    const uniqueVisitors = data.unique_visitors || 0;
+    const seedsAnalyzed = data.seeds_analyzed || 0;
+    const seedsFound = data.seeds_found || 0;
+    const avgLatencyMs =
+      data.latency_samples && data.latency_samples > 0
+        ? Math.round((data.total_latency_ms || 0) / data.latency_samples)
+        : null;
+    const javaCount = data.editions?.java || 0;
+    const bedrockCount = data.editions?.bedrock || 0;
+    const totalEditions = javaCount + bedrockCount;
+    const javaPercent = totalEditions > 0 ? Math.round((javaCount / totalEditions) * 100) : 0;
+    const bedrockPercent = totalEditions > 0 ? 100 - javaPercent : 0;
+    const dailyEntries = Object.entries(data.daily_activity || {}).sort((a, b) => a[0].localeCompare(b[0]));
+    const versionEntries = Object.entries(data.versions || {}).sort((a, b) => b[1] - a[1]);
+    const totalVersionCount = versionEntries.reduce((a, [, b]) => a + b, 0) || 1;
+    const countryEntries = Object.entries(data.countries || {}).sort((a, b) => b[1] - a[1]);
+    const totalCountryVisits = countryEntries.reduce((sum, [, count]) => sum + count, 0) || 1;
+    const allCityEntries = Object.entries(data.cities || {}).sort((a, b) => b[1] - a[1]);
+    const deviceEntries = Object.entries(data.devices || {}).sort((a, b) => b[1] - a[1]);
+    const totalDeviceVisits = deviceEntries.reduce((sum, [, c]) => sum + c, 0) || 1;
+    const allSourceEntries = Object.entries(data.sources || {}).sort((a, b) => b[1] - a[1]);
+    const totalSourceVisits = allSourceEntries.reduce((sum, [, c]) => sum + c, 0) || 1;
+
+    return {
+      totalVisits,
+      humanVisits,
+      botVisits,
+      uniqueVisitors,
+      seedsAnalyzed,
+      seedsFound,
+      avgLatencyMs,
+      analysesPerHumanVisitor: humanVisits ? Number((seedsAnalyzed / humanVisits).toFixed(2)) : 0,
+      finderSharePercent:
+        seedsAnalyzed + seedsFound > 0
+          ? Math.round((seedsFound / (seedsAnalyzed + seedsFound)) * 100)
+          : 0,
+      javaCount,
+      bedrockCount,
+      javaPercent,
+      bedrockPercent,
+      dailyEntries,
+      versionEntries,
+      totalVersionCount,
+      countryEntries,
+      totalCountryVisits,
+      allCityEntries,
+      deviceEntries,
+      totalDeviceVisits,
+      allSourceEntries,
+      totalSourceVisits,
+    };
+  };
+
+  const handleExportJson = async () => {
+    if (!analytics || exporting) return;
+    setExporting(true);
+    let sourceData: AnalyticsData = analytics;
+    let sourceMode: 'live_api' | 'cached_state' = 'cached_state';
+
+    try {
+      if (pin && !isStaticExport) {
+        const res = await fetch('/api/analytics', {
+          headers: { 'x-admin-pin': pin },
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.data) {
+            sourceData = json.data as AnalyticsData;
+            setAnalytics(sourceData);
+            sourceMode = 'live_api';
+          }
+        }
+      }
+    } catch {
+      // Fall back to already loaded admin state if refresh fails
+    }
+
+    try {
+      const snap = computeDashboardSnapshot(sourceData);
+      const exportPayload = {
+        export_metadata: {
+          exported_at: new Date().toISOString(),
+          source: 'SeedLens Central Operations (/my-admin)',
+          schema_version: 2,
+          data_freshness: sourceMode,
+        },
+        summary: {
+          total_visits: snap.totalVisits,
+          human_visits: snap.humanVisits,
+          bot_visits: snap.botVisits,
+          unique_visitors: snap.uniqueVisitors,
+          seeds_analyzed: snap.seedsAnalyzed,
+          seeds_found: snap.seedsFound,
+          analyses_per_human_visitor: snap.analysesPerHumanVisitor,
+          finder_share_percent: snap.finderSharePercent,
+          avg_latency_ms: snap.avgLatencyMs,
+          total_latency_ms: sourceData.total_latency_ms || 0,
+          latency_samples: sourceData.latency_samples || 0,
+          last_updated: sourceData.last_updated,
+        },
+        editions: {
+          java: { count: snap.javaCount, percent: snap.javaPercent },
+          bedrock: { count: snap.bedrockCount, percent: snap.bedrockPercent },
+        },
+        versions: snap.versionEntries.map(([version, count]) => ({
+          version,
+          count,
+          percent: Math.round((count / snap.totalVersionCount) * 100),
+        })),
+        geo: {
+          total_countries: snap.countryEntries.length,
+          total_cities: snap.allCityEntries.length,
+          countries: snap.countryEntries.map(([code, count]) => ({
+            code,
+            name_ar: formatCountryName(code),
+            count,
+            percent: Math.round((count / snap.totalCountryVisits) * 100),
+          })),
+          cities: snap.allCityEntries.map(([key, count]) => {
+            const [country_code, city] = key.split('|');
+            return {
+              key,
+              country_code: country_code || 'UNKNOWN',
+              country_name_ar: formatCountryName(country_code || 'UNKNOWN'),
+              city: city || key,
+              count,
+            };
+          }),
+        },
+        devices: snap.deviceEntries.map(([device, count]) => ({
+          device,
+          count,
+          percent: Math.round((count / snap.totalDeviceVisits) * 100),
+        })),
+        traffic_sources: snap.allSourceEntries.map(([source, count]) => ({
+          source,
+          count,
+          percent: Math.round((count / snap.totalSourceVisits) * 100),
+        })),
+        daily_activity: snap.dailyEntries.map(([date, counts]) => ({
+          date,
+          visits: counts.visits || 0,
+          analyses: counts.analyses || 0,
+          finds: counts.finds || 0,
+        })),
+        recent_events: sourceData.recent_events || [],
+        visitor_hashes_count: Object.keys(sourceData.visitor_hashes || {}).length,
+        visitor_hashes: sourceData.visitor_hashes || {},
+        raw_analytics: sourceData,
+      };
+
+      const blob = new Blob([JSON.stringify(exportPayload, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const downloadAnchor = document.createElement('a');
+      downloadAnchor.href = url;
+      downloadAnchor.download = `seedlens-admin-full-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(downloadAnchor);
+      downloadAnchor.click();
+      downloadAnchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const handleChangePin = async (e: React.FormEvent) => {
@@ -351,62 +528,55 @@ export default function AdminPage() {
     );
   }
 
-  // Calculate summaries
-  const totalVisits = analytics?.total_visits || 0;
-  const humanVisits = analytics?.human_visits ?? totalVisits;
-  const botVisits = analytics?.bot_visits || 0;
-  const uniqueVisitors = analytics?.unique_visitors || 0;
-  const seedsAnalyzed = analytics?.seeds_analyzed || 0;
-  const seedsFound = analytics?.seeds_found || 0;
-  const avgLatencyMs =
-    analytics?.latency_samples && analytics.latency_samples > 0
-      ? Math.round((analytics.total_latency_ms || 0) / analytics.latency_samples)
-      : null;
-  const javaCount = analytics?.editions?.java || 0;
-  const bedrockCount = analytics?.editions?.bedrock || 0;
-  const totalEditions = javaCount + bedrockCount;
-  const javaPercent = totalEditions > 0 ? Math.round((javaCount / totalEditions) * 100) : 0;
-  const bedrockPercent = totalEditions > 0 ? 100 - javaPercent : 0;
-
-  // Daily activity entries for timeline chart
-  const dailyEntries = Object.entries(analytics?.daily_activity || {}).sort((a, b) => a[0].localeCompare(b[0]));
+  // Calculate summaries via shared dashboard snapshot helper
+  const snapshot = computeDashboardSnapshot(
+    analytics || {
+      total_visits: 0,
+      unique_visitors: 0,
+      visitor_hashes: {},
+      seeds_analyzed: 0,
+      seeds_found: 0,
+      editions: { java: 0, bedrock: 0 },
+      versions: {},
+      daily_activity: {},
+      recent_events: [],
+      last_updated: '',
+    }
+  );
+  const {
+    totalVisits,
+    humanVisits,
+    botVisits,
+    uniqueVisitors,
+    seedsAnalyzed,
+    seedsFound,
+    avgLatencyMs,
+    javaCount,
+    bedrockCount,
+    javaPercent,
+    bedrockPercent,
+    dailyEntries,
+    versionEntries,
+    totalVersionCount,
+    countryEntries,
+    totalCountryVisits,
+    allCityEntries,
+    deviceEntries,
+    totalDeviceVisits,
+    allSourceEntries,
+    totalSourceVisits,
+  } = snapshot;
   const maxVisitsInDay = dailyEntries.length > 0
     ? Math.max(...dailyEntries.map(([, v]) => Math.max(v.visits || 0, v.analyses || 0)), 1)
     : 1;
-
-  // Versions entries
-  const versionEntries = Object.entries(analytics?.versions || {}).sort((a, b) => b[1] - a[1]);
-  const totalVersionCount = Object.values(analytics?.versions || {}).reduce((a, b) => a + b, 0) || 1;
-
-  // Geo / IP entries
-  const countryEntries = Object.entries(analytics?.countries || {}).sort((a, b) => b[1] - a[1]);
-  const totalCountryVisits = countryEntries.reduce((sum, [, count]) => sum + count, 0) || 1;
   const maxCountryCount = countryEntries.length > 0 ? Math.max(...countryEntries.map(([, c]) => c), 1) : 1;
-  const cityEntries = Object.entries(analytics?.cities || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  const deviceEntries = Object.entries(analytics?.devices || {}).sort((a, b) => b[1] - a[1]);
-  const totalDeviceVisits = deviceEntries.reduce((sum, [, c]) => sum + c, 0) || 1;
-  const sourceEntries = Object.entries(analytics?.sources || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
-  const totalSourceVisits = sourceEntries.reduce((sum, [, c]) => sum + c, 0) || 1;
-
-  const regionNames =
-    typeof Intl !== 'undefined' && typeof Intl.DisplayNames !== 'undefined'
-      ? new Intl.DisplayNames(['ar'], { type: 'region' })
-      : null;
+  const cityEntries = allCityEntries.slice(0, 8);
+  const sourceEntries = allSourceEntries.slice(0, 8);
 
   const countryToFlag = (code: string): string => {
     if (code === 'LOCAL') return '🏠';
     if (!/^[A-Z]{2}$/.test(code)) return '🌐';
     return String.fromCodePoint(...[...code].map((ch) => 127397 + ch.charCodeAt(0)));
-  };
-
-  const formatCountryName = (code: string): string => {
-    if (code === 'LOCAL') return 'محلي (Localhost)';
-    if (code === 'UNKNOWN') return 'غير محدد';
-    try {
-      return regionNames?.of(code) || code;
-    } catch {
-      return code;
-    }
   };
 
   return (
@@ -473,11 +643,12 @@ export default function AdminPage() {
 
             <button
               onClick={handleExportJson}
-              className="mc-button px-3 py-1.5 font-mc-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:bg-[#EAEAEA] dark:hover:bg-[#252830]"
-              title="تصدير تقرير JSON كامل"
+              disabled={exporting || !analytics}
+              className="mc-button px-3 py-1.5 font-mc-mono text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:bg-[#EAEAEA] dark:hover:bg-[#252830] disabled:opacity-60"
+              title="تحديث وتصدير تقرير JSON شامل لكل بيانات لوحة الإدارة"
             >
-              <Download className="w-3.5 h-3.5 text-[#0284C7]" />
-              <span>تصدير JSON</span>
+              <Download className={`w-3.5 h-3.5 text-[#0284C7] ${exporting ? 'animate-bounce' : ''}`} />
+              <span>{exporting ? 'جاري التصدير...' : 'تصدير JSON الشامل'}</span>
             </button>
 
             <Link
