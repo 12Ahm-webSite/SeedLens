@@ -30,8 +30,8 @@ TARGET = seedlens
 EMCC ?= $(shell which emcc 2>/dev/null || echo $(HOME)/.emsdk/upstream/emscripten/emcc)
 ENGINE_SRCS = engine/src/version.c engine/src/discovery.c engine/src/cluster.c \
               engine/src/analysis.c engine/src/explanation.c engine/src/landmarks.c \
-              engine/src/anomalies.c engine/src/finder.c engine/src/engine.c \
-              engine/src/json.c engine/src/wasm_api.c
+              engine/src/anomalies.c engine/src/stronghold_portal.c engine/src/worldgen_26_3.c \
+              engine/src/finder.c engine/src/engine.c engine/src/json.c engine/src/wasm_api.c
 CUBIOMES_SRCS = $(CUBIOMES_DIR_ABS)/finders.c $(CUBIOMES_DIR_ABS)/generator.c \
                 $(CUBIOMES_DIR_ABS)/layers.c $(CUBIOMES_DIR_ABS)/biomenoise.c \
                 $(CUBIOMES_DIR_ABS)/biomes.c $(CUBIOMES_DIR_ABS)/noise.c \
@@ -53,7 +53,7 @@ wasm: $(ENGINE_SRCS) $(CUBIOMES_SRCS)
 		-sMODULARIZE=1 -sEXPORT_NAME=SeedLensWasmModule \
 		-sENVIRONMENT=web,worker,node \
 		-sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=160MB -sSTACK_SIZE=2MB \
-		-sEXPORTED_FUNCTIONS='["_wasm_analyze","_wasm_find","_wasm_render_biome_tile","_wasm_sample_biome","_wasm_free","_malloc","_free"]' \
+		-sEXPORTED_FUNCTIONS='["_wasm_analyze","_wasm_analyze_strongholds","_wasm_find","_wasm_find_portal","_wasm_render_biome_tile","_wasm_sample_biome","_wasm_free","_malloc","_free"]' \
 		-sEXPORTED_RUNTIME_METHODS='["ccall","cwrap","UTF8ToString","HEAPU8"]'
 
 test: $(TARGET)

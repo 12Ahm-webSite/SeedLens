@@ -152,7 +152,11 @@ export async function POST(req: Request) {
     }
 
     // 5. Execute binary with strict timeout & output buffer caps
+    const scanAllStrongholds = (body as { scanAllStrongholds?: boolean }).scanAllStrongholds === true;
     const args = [seedValidation.seedString, '--version', versionValidation.version];
+    if (scanAllStrongholds) {
+      args.push('--all-strongholds');
+    }
 
     const result = await new Promise<{
       stdout: string;

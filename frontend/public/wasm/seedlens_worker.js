@@ -1,5 +1,6 @@
 /* eslint-disable no-restricted-globals */
-importScripts('/wasm/seedlens_wasm.js');
+const WASM_ASSET_VER = '264a';
+importScripts('/wasm/seedlens_wasm.js?v=' + WASM_ASSET_VER);
 
 let modulePromise = null;
 
@@ -10,7 +11,7 @@ function getModule() {
     }
     modulePromise = SeedLensWasmModule({
       locateFile: function (file) {
-        return '/wasm/' + file;
+        return '/wasm/' + file + '?v=' + WASM_ASSET_VER;
       },
     }).catch(function (err) {
       modulePromise = null;

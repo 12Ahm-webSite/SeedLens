@@ -1,5 +1,8 @@
 import type {
   AnalyzeSuccessResponse,
+  EndPortalFindQuery,
+  EndPortalFindResult,
+  EndPortalSearchProgress,
   SeedLensResult,
   WishlistMatchResult,
   WishlistQuery,
@@ -49,13 +52,15 @@ function rejectAllPendingWorker(reason: Error): void {
   pendingWorkerRequests.clear();
 }
 
+const WASM_ASSET_VER = '264a';
+
 function getWasmWorker(): Worker | null {
   if (typeof window === 'undefined' || typeof Worker === 'undefined') {
     return null;
   }
   if (!workerInstance) {
     try {
-      const worker = new Worker('/wasm/seedlens_worker.js');
+      const worker = new Worker(`/wasm/seedlens_worker.js?v=${WASM_ASSET_VER}`);
       worker.onmessage = (
         event: MessageEvent<{
           id: number;
@@ -106,7 +111,7 @@ function loadWasmScript(): Promise<void> {
     }
 
     const script = document.createElement('script');
-    script.src = '/wasm/seedlens_wasm.js';
+    script.src = `/wasm/seedlens_wasm.js?v=${WASM_ASSET_VER}`;
     script.async = true;
     script.dataset.seedlensWasm = '1';
     script.onload = () => resolve();
@@ -124,7 +129,7 @@ async function getMainThreadWasmEngine(): Promise<SeedLensWasmInstance> {
         throw new Error('SeedLensWasmModule factory not initialized.');
       }
       return factory({
-        locateFile: (file: string) => `/wasm/${file}`,
+        locateFile: (file: string) => `/wasm/${file}?v=${WASM_ASSET_VER}`,
       });
     })().catch((err) => {
       wasmPromise = null;
@@ -135,7 +140,7 @@ async function getMainThreadWasmEngine(): Promise<SeedLensWasmInstance> {
 }
 
 async function callWasmJson(
-  fn: 'wasm_analyze' | 'wasm_find' | 'wasm_sample_biome',
+  fn: 'wasm_analyze' | 'wasm_analyze_strongholds' | 'wasm_find' | 'wasm_find_portal' | 'wasm_sample_biome',
   argTypes: string[],
   args: unknown[]
 ): Promise<unknown> {
@@ -243,7 +248,8 @@ export async function sampleBiomeWasm(
 export async function analyzeSeedWasm(
   seedInput: string,
   versionInput = '1.20.6',
-  editionInput: unknown = 'java'
+  editionInput: unknown = 'java',
+  options?: { scanAllStrongholds?: boolean }
 ): Promise<AnalyzeSuccessResponse> {
   const editionValidation = validateEdition(editionInput);
   if (!editionValidation.valid) {
@@ -260,11 +266,18 @@ export async function analyzeSeedWasm(
     throw new Error(versionValidation.error || 'Unsupported Minecraft version.');
   }
 
-  const parsed = (await callWasmJson(
-    'wasm_analyze',
-    ['string', 'string'],
-    [seedValidation.seedString, versionValidation.version]
-  )) as SeedLensResult;
+  const scanLimit = options?.scanAllStrongholds ? 128 : 9;
+  const parsed = (await (scanLimit > 9
+    ? callWasmJson(
+        'wasm_analyze_strongholds',
+        ['string', 'string', 'number'],
+        [seedValidation.seedString, versionValidation.version, scanLimit]
+      )
+    : callWasmJson(
+        'wasm_analyze',
+        ['string', 'string'],
+        [seedValidation.seedString, versionValidation.version]
+      ))) as SeedLensResult;
 
   return {
     ...parsed,
@@ -327,4 +340,241 @@ export async function findDreamSeedWasm(
   result.seed = String(result.seed ?? '');
   result.searchTimeMs = Math.round(performance.now() - t0);
   return result;
+}
+
+export async function findEndPortalWasm(
+  query: EndPortalFindQuery,
+  onProgress?: (progress: EndPortalSearchProgress) => void,
+  signal?: AbortSignal
+): Promise<EndPortalFindResult> {
+  const t0 = performance.now();
+  const verCheck = validateVersion(query.version);
+  const version = verCheck.valid ? verCheck.version : '1.21.4';
+  const minEyes = Math.max(0, Math.min(12, Math.round(query.minEyes)));
+  const activatedOnly = query.activatedOnly ? 1 : 0;
+  const splitOnly = query.splitAnomalyOnly ? 1 : 0;
+  const scanStrongholds = query.scanStrongholds || 9;
+  const maxSpawnDistance = Math.max(0, Math.round(query.maxSpawnDistance || 0));
+
+  const argTypes = [
+    'string',
+    'number',
+    'number',
+    'number',
+    'number',
+    'number',
+    'string',
+    'number',
+  ];
+
+  // 12/12 activated path: Verified 12-Eye Registry + live on-device verification (single fast call)
+  if (activatedOnly || minEyes >= 7) {
+    const res = (await callWasmJson('wasm_find_portal', argTypes, [
+      version,
+      minEyes,
+      activatedOnly,
+      splitOnly,
+      scanStrongholds,
+      maxSpawnDistance,
+      generateRandomSeed64(),
+      16,
+    ])) as EndPortalFindResult;
+    res.search_time_ms = Math.round(performance.now() - t0);
+    return res;
+  }
+
+  // Live cryptographic parallel Web Worker pool (capped at 4 workers)
+  const canUseWorkers = typeof window !== 'undefined' && typeof Worker !== 'undefined';
+  const workerCount = canUseWorkers
+    ? Math.min(4, Math.max(2, navigator.hardwareConcurrency || 2))
+    : 1;
+  const maxSeedsTotal = query.maxSeedsToScan || (minEyes >= 6 ? 12000 : minEyes >= 5 ? 2500 : 600);
+  const batchSize = minEyes >= 5 ? 20 : 12;
+
+  let seedsScanned = 0;
+  let strongholdsChecked = 0;
+  let bestEyesSeen = 0;
+  let bestSeedSeen = '';
+  let winningResult: EndPortalFindResult | null = null;
+  let stopped = false;
+
+  const emitProgress = () => {
+    const elapsedSec = Math.max(0.05, (performance.now() - t0) / 1000);
+    onProgress?.({
+      seedsScanned,
+      strongholdsChecked,
+      ratePerSec: Math.round(strongholdsChecked / elapsedSec),
+      bestEyesSeen,
+      workersActive: stopped ? 0 : workerCount,
+    });
+  };
+
+  if (!canUseWorkers) {
+    while (!stopped && !signal?.aborted && seedsScanned < maxSeedsTotal) {
+      const res = (await callWasmJson('wasm_find_portal', argTypes, [
+        version,
+        minEyes,
+        0,
+        splitOnly,
+        scanStrongholds,
+        maxSpawnDistance,
+        generateRandomSeed64(),
+        batchSize,
+      ])) as EndPortalFindResult;
+      seedsScanned += res.seeds_scanned || batchSize;
+      strongholdsChecked += res.strongholds_checked || 0;
+      if ((res.best_eyes_seen || 0) > bestEyesSeen) {
+        bestEyesSeen = res.best_eyes_seen;
+        bestSeedSeen = res.best_seed_seen || '';
+      }
+      emitProgress();
+      if (res.found) {
+        winningResult = res;
+        break;
+      }
+    }
+  } else {
+    const workers: Worker[] = [];
+    const pendingResolvers = new Set<() => void>();
+    let reqId = 1;
+
+    const cleanup = () => {
+      stopped = true;
+      for (const w of workers) {
+        try {
+          w.terminate();
+        } catch {
+          // ignore
+        }
+      }
+      workers.length = 0;
+      for (const res of pendingResolvers) {
+        res();
+      }
+      pendingResolvers.clear();
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      signal.addEventListener('abort', cleanup, { once: true });
+    }
+
+    const runWorkerLoop = (worker: Worker) =>
+      new Promise<void>((resolve) => {
+        const finish = () => {
+          pendingResolvers.delete(finish);
+          resolve();
+        };
+        pendingResolvers.add(finish);
+
+        const dispatch = () => {
+          if (stopped || signal?.aborted || winningResult || seedsScanned >= maxSeedsTotal) {
+            finish();
+            return;
+          }
+          const id = reqId++;
+          worker.postMessage({
+            id,
+            fn: 'wasm_find_portal',
+            argTypes,
+            args: [
+              version,
+              minEyes,
+              0,
+              splitOnly,
+              scanStrongholds,
+              maxSpawnDistance,
+              generateRandomSeed64(),
+              batchSize,
+            ],
+          });
+        };
+
+        worker.onmessage = (ev: MessageEvent<{ ok: boolean; rawJson?: string }>) => {
+          if (stopped || signal?.aborted) {
+            finish();
+            return;
+          }
+          const msg = ev.data;
+          if (msg?.ok && msg.rawJson) {
+            try {
+              const parsed = JSON.parse(msg.rawJson) as EndPortalFindResult & { error?: string };
+              if (!parsed.error) {
+                seedsScanned += parsed.seeds_scanned || 0;
+                strongholdsChecked += parsed.strongholds_checked || 0;
+                if ((parsed.best_eyes_seen || 0) > bestEyesSeen) {
+                  bestEyesSeen = parsed.best_eyes_seen;
+                  bestSeedSeen = parsed.best_seed_seen || '';
+                }
+                emitProgress();
+                if (parsed.found && !winningResult) {
+                  winningResult = parsed;
+                  cleanup();
+                  return;
+                }
+              }
+            } catch {
+              // skip malformed batch
+            }
+          }
+          dispatch();
+        };
+        worker.onerror = () => finish();
+        dispatch();
+      });
+
+    try {
+      for (let i = 0; i < workerCount; i++) {
+        workers.push(new Worker(`/wasm/seedlens_worker.js?v=${WASM_ASSET_VER}`));
+      }
+      await Promise.all(workers.map((w) => runWorkerLoop(w)));
+    } finally {
+      if (signal) {
+        signal.removeEventListener('abort', cleanup);
+      }
+      cleanup();
+    }
+  }
+
+  if (signal?.aborted && !winningResult) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+
+  if (winningResult) {
+    return {
+      ...winningResult,
+      seeds_scanned: seedsScanned,
+      strongholds_checked: strongholdsChecked,
+      best_eyes_seen: Math.max(bestEyesSeen, winningResult.eye_count),
+      search_time_ms: Math.round(performance.now() - t0),
+    };
+  }
+
+  return {
+    found: false,
+    seed: '',
+    version,
+    source: 'live_random_scan',
+    stronghold_ring: 0,
+    staircase_x: 0,
+    staircase_z: 0,
+    distance_to_spawn: 0,
+    portal_x: 0,
+    portal_y: 0,
+    portal_z: 0,
+    eye_count: 0,
+    eye_mask: 0,
+    chunk_span: 0,
+    is_activated: false,
+    is_split_anomaly: false,
+    status: 'NONE',
+    teleport_command: '',
+    seeds_scanned: seedsScanned,
+    strongholds_checked: strongholdsChecked,
+    best_eyes_seen: bestEyesSeen,
+    best_seed_seen: bestSeedSeen,
+    search_time_ms: Math.round(performance.now() - t0),
+  };
 }

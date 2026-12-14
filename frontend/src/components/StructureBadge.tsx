@@ -13,6 +13,7 @@ import {
   Castle,
   Landmark,
   Swords,
+  Tent,
   Eye,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
@@ -121,6 +122,15 @@ export function getStructureMetadata(type: string): {
         bgClass: 'bg-[#C6C6C6]',
         borderClass: 'border-t border-l border-[#FFFFFF] border-b border-r border-[#555555]',
         textClass: 'text-[#C2410C] font-bold',
+      };
+    case 'Abandoned Camp':
+      return {
+        label: 'Abandoned Camp',
+        icon: Tent,
+        color: '#B45309',
+        bgClass: 'bg-[#C6C6C6]',
+        borderClass: 'border-t border-l border-[#FFFFFF] border-b border-r border-[#555555]',
+        textClass: 'text-[#78350F] font-bold',
       };
     case 'Stronghold':
       return {

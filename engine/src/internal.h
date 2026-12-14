@@ -13,6 +13,7 @@
 #include "generator.h"
 #include "finders.h"
 #include "biomes.h"
+#include "worldgen_26_3.h"
 
 #define CLUSTER_RADIUS 500.0
 #define SEEDLENS_BOUNDARY_MARGIN 500
@@ -31,12 +32,20 @@ typedef struct {
     const char *display_name;        /* e.g. "Minecraft Java 1.20.6" */
     const char *aliases[24];         /* {"1.20.6", "1.20", NULL} */
     int mc_enum;                     /* Cubiomes MCVersion enum */
+    uint64_t portal_step_salt;       /* 0 = derive from mc_enum; 40019 = 1.19.4-26.2; 40037 = 26.3 */
     const StructureTarget *targets;  /* Useful v3.1 scoring targets (5 core structures) */
     int target_count;                /* number of scoring targets */
     const StructureTarget *discovered_targets; /* additional discovery targets outside v3.1 */
     int discovered_target_count;     /* number of discovered targets */
     int supports_terrain_check;      /* 1 for terrain check support */
+    int use_26_3_worldgen;           /* 1 for 26.3 biome tree, stronghold relocation & camps */
 } VersionProfile;
+
+int sl_next_stronghold_for_profile(
+    const VersionProfile *profile,
+    StrongholdIter *sh,
+    const Generator *g
+);
 
 typedef struct {
     int type;
@@ -154,6 +163,14 @@ int collect_nether_structures_internal(
 );
 
 int collect_strongholds_internal(
+    uint64_t seed,
+    const VersionProfile *profile,
+    Pos spawn_pos,
+    int max_strongholds,
+    SeedLensAnalysisResult *result
+);
+
+void append_portal_anomalies_internal(
     uint64_t seed,
     const VersionProfile *profile,
     Pos spawn_pos,

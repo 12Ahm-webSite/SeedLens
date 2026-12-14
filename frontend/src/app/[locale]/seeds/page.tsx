@@ -17,8 +17,8 @@ export async function generateMetadata({
   const { locale } = await params;
   const isEn = locale === 'en';
   const title = isEn
-    ? 'Curated Minecraft Java 1.21–26.3 Seeds & Glitches Catalog'
-    : 'موسوعة بذور ماين كرافت المميزة والقلتشات (1.18–26.3)';
+    ? 'Curated Minecraft Java 1.18–1.21.4 Seeds & Glitches Catalog'
+    : 'موسوعة بذور ماين كرافت المميزة والقلتشات (1.18–1.21.4)';
   const description = isEn
     ? 'Explore Cubiomes-verified Minecraft Java seeds: Cherry Calderas, Triple Village Hubs, Deep Dark Ancient Cities, Strongholds, and mathematical Worldgen Glitches.'
     : 'تصفح أفضل بذور ماين كرافت جافا الموثقة عبر Cubiomes: فوهات الكرز، تجمعات القرى، المدن القديمة، بوابات الإند، وبذور القلتشات الأسطورية مع الإحداثيات.';
@@ -55,8 +55,8 @@ export default async function SeedsCatalogPage({
             <Sparkles className="w-3.5 h-3.5" />
             <span>
               {isAr
-                ? 'موسوعة بذور SeedLens الموثقة (Java 1.18.2 – 26.3)'
-                : 'SeedLens Curated Catalog (Java 1.18.2 – 26.3)'}
+                ? 'موسوعة بذور SeedLens الموثقة (Java 1.18.2 – 1.21.4)'
+                : 'SeedLens Curated Catalog (Java 1.18.2 – 1.21.4)'}
             </span>
           </div>
           <h1 className="font-mc-heading text-2xl sm:text-3xl font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">

@@ -199,6 +199,7 @@ export interface Translations {
   structWoodlandMansion: string;
   structTrailRuins: string;
   structTrialChambers: string;
+  structAbandonedCamp: string;
   discoveredPOIs: string;
   discoveredDesc: string;
 
@@ -351,7 +352,7 @@ export const translations: Record<Locale, Translations> = {
       'أدخل أي Minecraft Java Seed لاكتشاف التجمعات الهيكلية النادرة، العواصم التجارية، الروابط السحيقة بين السطح والمدن القديمة، والبؤر الاستيطانية عبر نطاق 10,000×10,000 بلوك.',
     statRadiusTitle: 'نطاق 10 آلاف بلوك',
     statRadiusDesc: 'يغطي [-5000، 5000] حول مركز العالم',
-    statTaxonomyTitle: 'تصنيف v4.5 الاستراتيجي',
+    statTaxonomyTitle: 'تصنيف v4.6 الاستراتيجي',
     statTaxonomyDesc: '5 فلاتر لتصنيف أهم المواقع المفيدة عملياً',
     statCubiomesTitle: 'موثق عبر Cubiomes',
     statCubiomesDesc: 'فحص إمكانية التوليد الواقعي للتضاريس',
@@ -445,7 +446,7 @@ export const translations: Record<Locale, Translations> = {
     loadingStep1: 'تشغيل محاكي Cubiomes وتوليد التضاريس القطعية...',
     loadingStep2: 'اكتشاف حدود ومواقع الهياكل ضمن نطاق 10 آلاف بلوك...',
     loadingStep3: 'حساب التكتلات المكانية وقياسات الكثافة والأقطار...',
-    loadingStep4: 'تقييم معايير المواقع المفيدة v4.5 وإنشاء التوضيحات...',
+    loadingStep4: 'تقييم معايير المواقع المفيدة v4.6 وإنشاء التوضيحات...',
 
     // Error State
     errorTitle: 'فشل التحليل',
@@ -485,7 +486,7 @@ export const translations: Record<Locale, Translations> = {
     legendOcean: 'محيطات وأنهار',
 
     // Categories Section
-    categoriesSectionBadge: 'تصنيف v4.5 المحايد والمدقق',
+    categoriesSectionBadge: 'تصنيف v4.6 المحايد والمدقق',
     categoriesSectionTitle: 'فئات المجموعات الاستراتيجية',
     categoriesSectionDesc:
       'يقوم SeedLens بتقييم الهياكل وفق نماذج حسابية دقيقة لتوضيح الأهمية الفعلية لكل موقع للاعبين ومطوري العوالم.',
@@ -505,7 +506,7 @@ export const translations: Record<Locale, Translations> = {
     step3Title: 'التكتل المكاني وحساب الكثافة',
     step3Desc:
       'تجميع الهياكل المتقاربة ضمن دائرة نصف قطرها 500م، مع حساب الأقطار وأقرب مسافة بين زوج هياكل والكثافة.',
-    step4Title: 'تقييم فئات المواقع المفيدة v4.5',
+    step4Title: 'تقييم فئات المواقع المفيدة v4.6',
     step4Desc:
       'تصفية المرشحين وفق معايير صارمة لتحديد العواصم التجارية، والمراكز الاستراتيجية الضخمة، والروابط السحيقة للأعماق.',
 
@@ -548,8 +549,9 @@ export const translations: Record<Locale, Translations> = {
     structWoodlandMansion: 'قصر الغابة',
     structTrailRuins: 'آثار المسار',
     structTrialChambers: 'غرف المحاكمة',
+    structAbandonedCamp: 'مخيم مهجور',
     discoveredPOIs: 'معالم العالم المكتشفة',
-    discoveredDesc: 'هياكل موثقة بيوميًا في العالم خارج تقييم Useful v4.5.',
+    discoveredDesc: 'هياكل موثقة بيوميًا في العالم خارج تقييم Useful v4.6.',
 
     // Landmarks & Scenic/Building Spots
     tabUsefulClusters: 'العناقيد الهيكلية',
@@ -705,7 +707,7 @@ export const translations: Record<Locale, Translations> = {
       'Input any Minecraft Java seed to discover rare multi-structure clusters, trading hubs, abyssal surface-to-deep connections, and strategic outposts across a 10,000×10,000 block world perimeter.',
     statRadiusTitle: '10K Block Radius',
     statRadiusDesc: 'Covers [-5000, 5000] around world spawn',
-    statTaxonomyTitle: 'v4.5 Calibrated',
+    statTaxonomyTitle: 'v4.6 Calibrated',
     statTaxonomyDesc: '5 strategic category classification filters',
     statCubiomesTitle: 'Cubiomes Verified',
     statCubiomesDesc: 'Viability checked against real terrain logic',
@@ -799,7 +801,7 @@ export const translations: Record<Locale, Translations> = {
     loadingStep1: 'Initializing Cubiomes generator...',
     loadingStep2: 'Discovering structure generation bounds...',
     loadingStep3: 'Computing spatial clusters & density...',
-    loadingStep4: 'Evaluating v4.5 interesting locations & categories...',
+    loadingStep4: 'Evaluating v4.6 interesting locations & categories...',
 
     // Error State
     errorTitle: 'Analysis Failed',
@@ -839,7 +841,7 @@ export const translations: Record<Locale, Translations> = {
     legendOcean: 'Oceans & Rivers',
 
     // Categories Section
-    categoriesSectionBadge: 'v4.5 Calibrated Taxonomy',
+    categoriesSectionBadge: 'v4.6 Calibrated Taxonomy',
     categoriesSectionTitle: 'Cluster Categories',
     categoriesSectionDesc:
       'SeedLens evaluates structures against deterministic, mathematically calibrated archetypes so you know exactly why each location matters.',
@@ -859,7 +861,7 @@ export const translations: Record<Locale, Translations> = {
     step3Title: 'Spatial Clustering & Density',
     step3Desc:
       'Groups nearby structures within a 500m radius into multi-pass spatial clusters, calculating exact bounding diameters, closest pairwise distances, and point densities.',
-    step4Title: 'Useful v4.5 Category Evaluation',
+    step4Title: 'Useful v4.6 Category Evaluation',
     step4Desc:
       'Filters candidate clusters against rigorous strategic rules to identify Spawn Outposts, Trading Metropolises, Abyssal surface-to-deep links, and Mega-Hubs.',
 
@@ -903,8 +905,9 @@ export const translations: Record<Locale, Translations> = {
     structWoodlandMansion: 'Woodland Mansion',
     structTrailRuins: 'Trail Ruins',
     structTrialChambers: 'Trial Chambers',
+    structAbandonedCamp: 'Abandoned Camp',
     discoveredPOIs: 'Discovered World POIs',
-    discoveredDesc: 'Biome-verified world landmarks outside Useful v4.5 evaluation.',
+    discoveredDesc: 'Biome-verified world landmarks outside Useful v4.6 evaluation.',
 
     // Landmarks & Scenic/Building Spots
     tabUsefulClusters: 'Useful Clusters',

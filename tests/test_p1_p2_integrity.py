@@ -39,8 +39,8 @@ for s in SEEDS_64BIT:
 
 print(f"[Test 1] Native CLI preserves all {len(SEEDS_64BIT)} 64-bit seeds cleanly: PASSED")
 
-# 2. Version accuracy: CLI rejects removed silent future aliases (26.3, 26.x, latest, bedrock)
-for bad_ver in ['26.3', '26.x', '26.0', 'latest', 'bedrock', '1.17', '1.22']:
+# 2. Version accuracy: CLI supports 1.18.2..26.3 and rejects unsupported future aliases (26.4, 26.x, latest, bedrock)
+for bad_ver in ['26.4', '26.x', '26.0', 'latest', 'bedrock', '1.17', '1.22']:
     proc = subprocess.run([BIN_PATH, '123456789', '--version', bad_ver], cwd=ROOT, capture_output=True, text=True)
     assert proc.returncode == 1, f"CLI should reject unsupported version '{bad_ver}'!"
     assert 'unsupported' in proc.stderr.lower(), f"Expected unsupported message for '{bad_ver}', got: {proc.stderr}"
@@ -52,12 +52,13 @@ for ver, canon in [
     ('1.21.1', '1.21.1'), ('1.21', '1.21.1'),
     ('1.21.3', '1.21.3'),
     ('1.21.4', '1.21.4'), ('1.21-wd', '1.21.4'), ('winter-drop', '1.21.4'),
+    ('26.2', '1.21.4'), ('26.3', '26.3'),
 ]:
     proc = subprocess.run([BIN_PATH, '123456789', '--version', ver], cwd=ROOT, capture_output=True, text=True)
     assert proc.returncode == 0, f"CLI failed on valid version/alias '{ver}'"
     assert json.loads(proc.stdout)['minecraft_version'] == canon
 
-print("[Test 2] Version & Edition CLI validation (strict canonical + documented aliases, no silent 26.3): PASSED")
+print("[Test 2] Version & Edition CLI validation (strict canonical + 26.3 profile): PASSED")
 
 # 3. Compile frontend validation, api/analyze, api/find-seed, wasmEngine, bookmarks, analytics
 tmp_dir = tempfile.mkdtemp(prefix='seedlens_p12_')
@@ -150,13 +151,13 @@ const findRoute = require(path.join(tmpRoot, 'app/api/find-seed/route.js'));
     assert.strictEqual(reParsed.seed, s);
   }}
 
-  // B. Validation rules: Bedrock disabled, 26.3/latest rejected
+  // B. Validation rules: Bedrock disabled, 26.4/26.x/latest rejected, 26.3 supported
   assert.strictEqual(validation.validateEdition('java').valid, true);
   assert.strictEqual(validation.validateEdition('bedrock').valid, false);
-  for (const bad of ['26.3', '26.x', 'latest', '1.17']) {{
+  for (const bad of ['26.4', '26.x', 'latest', '1.17']) {{
     assert.strictEqual(validation.validateVersion(bad).valid, false, 'Version should fail: ' + bad);
   }}
-  for (const good of ['1.18.2', '1.19.4', '1.20.6', '1.21.1', '1.21.3', '1.21.4']) {{
+  for (const good of ['1.18.2', '1.19.4', '1.20.6', '1.21.1', '1.21.3', '1.21.4', '26.3']) {{
     assert.strictEqual(validation.validateVersion(good).valid, true, 'Version should pass: ' + good);
   }}
 

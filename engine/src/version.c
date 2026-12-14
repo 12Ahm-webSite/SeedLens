@@ -46,6 +46,17 @@ static const StructureTarget discovered_121[] = {
 };
 #define DISCOVERED_121_COUNT (sizeof(discovered_121) / sizeof(discovered_121[0]))
 
+/* Discovered structures for 26.3+ (Includes Abandoned Camp) */
+static const StructureTarget discovered_26_3[] = {
+    {"Pillager Outpost", Outpost},
+    {"Ocean Monument", Monument},
+    {"Woodland Mansion", Mansion},
+    {"Trail Ruins", Trail_Ruins},
+    {"Trial Chambers", Trial_Chambers},
+    {"Abandoned Camp", SEEDLENS_STRUCT_ABANDONED_CAMP}
+};
+#define DISCOVERED_26_3_COUNT (sizeof(discovered_26_3) / sizeof(discovered_26_3[0]))
+
 static const VersionProfile supported_profiles[] = {
     {
         .canonical_name = "1.18.2",
@@ -108,14 +119,41 @@ static const VersionProfile supported_profiles[] = {
         .aliases = {
             "1.21.4", "1.21-wd", "winter-drop",
             "1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10", "1.21.11",
-            "26.1", "26.2", "26.3", NULL
+            "26.1", "26.2", NULL
         },
         .mc_enum = MC_1_21_WD,
+        .portal_step_salt = 40019ULL,
         .targets = targets_standard,
         .target_count = (int)TARGETS_STANDARD_COUNT,
         .discovered_targets = discovered_121,
         .discovered_target_count = (int)DISCOVERED_121_COUNT,
         .supports_terrain_check = 1
+    },
+    {
+        .canonical_name = "26.3",
+        .display_name = "Minecraft Java 26.3",
+        .aliases = {"26.3", NULL},
+        .mc_enum = MC_1_21_WD,
+        .portal_step_salt = 40037ULL,
+        .targets = targets_standard,
+        .target_count = (int)TARGETS_STANDARD_COUNT,
+        .discovered_targets = discovered_26_3,
+        .discovered_target_count = (int)DISCOVERED_26_3_COUNT,
+        .supports_terrain_check = 1,
+        .use_26_3_worldgen = 1
+    },
+    {
+        .canonical_name = "26.4",
+        .display_name = "Minecraft Java 26.4",
+        .aliases = {"26.4", "26.4.1", NULL},
+        .mc_enum = MC_1_21_WD,
+        .portal_step_salt = 40037ULL,
+        .targets = targets_standard,
+        .target_count = (int)TARGETS_STANDARD_COUNT,
+        .discovered_targets = discovered_26_3,
+        .discovered_target_count = (int)DISCOVERED_26_3_COUNT,
+        .supports_terrain_check = 1,
+        .use_26_3_worldgen = 2
     }
 };
 #define PROFILE_COUNT (sizeof(supported_profiles) / sizeof(supported_profiles[0]))

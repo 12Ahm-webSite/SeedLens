@@ -19,9 +19,14 @@ import {
   ChevronUp,
   Lightbulb,
   SlidersHorizontal,
+  Eye,
+  Layers,
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import { SUPPORTED_VERSIONS, getVersionFeatures, validateVersion } from '@/lib/validation';
+import { findEndPortalSeed } from '@/lib/api';
+import EndPortalFrameGrid from '@/components/EndPortalFrameGrid';
+import type { EndPortalFindResult, EndPortalSearchProgress } from '@/types/seedlens';
 import {
   BIOME_CATALOG,
   STRUCTURE_CATALOG,
@@ -132,6 +137,7 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
   const { locale } = useLanguage();
   const isAr = locale === 'ar';
 
+  const [finderMode, setFinderMode] = useState<'worlds' | 'end_portal'>('worlds');
   const [edition, setEdition] = useState<MinecraftEdition>('java');
   const [version, setVersion] = useState<string>(() => validateVersion(selectedVersion).version || '1.21.4');
   const [selectedStructures, setSelectedStructures] = useState<SupportedStructureId[]>(['Village']);
@@ -145,6 +151,17 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
   const [spawnNear, setSpawnNear] = useState<boolean>(true);
   const [mandatoryDistance, setMandatoryDistance] = useState<boolean>(false);
   const [wantsAnomaly, setWantsAnomaly] = useState<boolean>(false);
+
+  // End Portal Finder state (Java Edition only)
+  const [portalActivatedOnly, setPortalActivatedOnly] = useState<boolean>(false);
+  const [portalMinEyes, setPortalMinEyes] = useState<number>(4);
+  const [portalScanStrongholds, setPortalScanStrongholds] = useState<number>(9);
+  const [portalRequireSplit, setPortalRequireSplit] = useState<boolean>(false);
+  const [portalMaxSpawnDist, setPortalMaxSpawnDist] = useState<number>(3000);
+  const [showPortalAdvanced, setShowPortalAdvanced] = useState<boolean>(false);
+  const [portalProgress, setPortalProgress] = useState<EndPortalSearchProgress | null>(null);
+  const [portalResult, setPortalResult] = useState<EndPortalFindResult | null>(null);
+  const [portalError, setPortalError] = useState<string | null>(null);
 
   const [isSearching, setIsSearching] = useState(false);
   const [progress, setProgress] = useState<{
@@ -230,6 +247,51 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
     setResults([]);
     setScanMeta(null);
     setProgress(null);
+    setPortalResult(null);
+    setPortalProgress(null);
+    setPortalError(null);
+  };
+
+  const handleStartPortalSearch = async () => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
+    setIsSearching(true);
+    setPortalResult(null);
+    setPortalError(null);
+    setPortalProgress({
+      seedsScanned: 0,
+      strongholdsChecked: 0,
+      ratePerSec: 0,
+      bestEyesSeen: 0,
+      workersActive: 1,
+    });
+
+    try {
+      const res = await findEndPortalSeed(
+        {
+          version,
+          minEyes: portalActivatedOnly ? 12 : portalMinEyes,
+          activatedOnly: portalActivatedOnly,
+          splitAnomalyOnly: portalRequireSplit,
+          scanStrongholds: portalScanStrongholds,
+          maxSpawnDistance: portalMaxSpawnDist,
+          maxSeedsToScan: portalMinEyes >= 7 && !portalActivatedOnly ? 200000 : 80000,
+        },
+        (prog) => setPortalProgress(prog),
+        ctrl.signal
+      );
+      if (!ctrl.signal.aborted) {
+        setPortalResult(res);
+      }
+    } catch (err) {
+      if (!ctrl.signal.aborted) {
+        setPortalError(err instanceof Error ? err.message : 'End Portal search failed');
+      }
+    } finally {
+      if (!ctrl.signal.aborted) setIsSearching(false);
+    }
   };
 
   const selectedCount = selectedStructures.length + selectedBiomes.length + (wantsAnomaly ? 1 : 0);
@@ -351,6 +413,276 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
           </button>
         </div>
 
+        {/* Mode Switcher: Worlds & Biomes vs End Portal Discovery */}
+        <div className="grid grid-cols-2 gap-2 p-1 bg-[#252830] border border-[#444855]">
+          <button
+            type="button"
+            onClick={() => {
+              abortRef.current?.abort();
+              setIsSearching(false);
+              setFinderMode('worlds');
+            }}
+            className={`px-3 py-2 text-xs font-mc-heading uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+              finderMode === 'worlds'
+                ? 'bg-[#5B8731] text-white shadow-[1px_1px_0_#2A4413]'
+                : 'text-[#CBD5E1] hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#FADB44]" />
+            <span>{isAr ? 'العوالم والبيومات' : 'Worlds & Biomes'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              abortRef.current?.abort();
+              setIsSearching(false);
+              setFinderMode('end_portal');
+            }}
+            className={`px-3 py-2 text-xs font-mc-heading uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+              finderMode === 'end_portal'
+                ? 'bg-[#047857] text-white shadow-[1px_1px_0_#022C22]'
+                : 'text-[#CBD5E1] hover:text-white'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5 text-[#34D399]" />
+            <span>{isAr ? 'بوابات الإند (12/12)' : 'End Portal Discovery'}</span>
+          </button>
+        </div>
+
+        {finderMode === 'end_portal' ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mc-mono bg-[#022C22]/85 border border-[#10B981] px-3 py-2 text-[#D1FAE5]">
+              <span>
+                {isAr
+                  ? '☕ متاح لإصدار Java Edition (1.18.2 – 26.4): يستخدم 1.19.4–26.2 معامل 40019، بينما يستخدم 26.3–26.4 معامل 40037 لبوابات الإند.'
+                  : '☕ Java Edition (1.18.2 – 26.4): 1.19.4–26.2 uses salt 40019, while 26.3–26.4 uses salt 40037 for End Portal eye RNG.'}
+              </span>
+              <span className="px-2 py-0.5 bg-[#064E3B] text-[#34D399] font-bold">JAVA ONLY</span>
+            </div>
+
+            {/* Quick Eye Presets */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPortalActivatedOnly(true);
+                  setPortalMinEyes(12);
+                }}
+                className={`p-2.5 text-start cursor-pointer border-2 transition-colors ${
+                  portalActivatedOnly || portalMinEyes === 12
+                    ? 'bg-[#B45309] border-[#FDE047] text-white'
+                    : 'mc-button text-[#1E1E1E] dark:text-[#E2E8F0]'
+                }`}
+              >
+                <div className="text-xs font-mc-heading font-bold">✦ 12/12 {isAr ? 'مفعّلة' : 'Lit'}</div>
+                <div className="text-[10px] opacity-85 mt-0.5">
+                  {isAr ? 'سجل موثق + فحص Cubiomes' : 'Verified Registry + C Check'}
+                </div>
+              </button>
+
+              {[
+                { eyes: 4, labelAr: '⚡ +4 عيون', labelEn: '⚡ 4+ Eyes', subAr: 'بحث حي سريع', subEn: 'Fast Live RNG' },
+                { eyes: 6, labelAr: '🔥 +6 عيون', labelEn: '🔥 6+ Eyes', subAr: 'بحث حي نادر', subEn: 'Rare Live RNG' },
+                { eyes: 8, labelAr: '💎 +8 عيون', labelEn: '💎 8+ Eyes', subAr: 'بحث عميق بالـ Workers', subEn: 'Deep Multi-Worker' },
+              ].map((preset) => (
+                <button
+                  key={preset.eyes}
+                  type="button"
+                  onClick={() => {
+                    setPortalActivatedOnly(false);
+                    setPortalMinEyes(preset.eyes);
+                  }}
+                  className={`p-2.5 text-start cursor-pointer border-2 transition-colors ${
+                    !portalActivatedOnly && portalMinEyes === preset.eyes
+                      ? 'bg-[#047857] border-[#34D399] text-white'
+                      : 'mc-button text-[#1E1E1E] dark:text-[#E2E8F0]'
+                  }`}
+                >
+                  <div className="text-xs font-mc-heading font-bold">{isAr ? preset.labelAr : preset.labelEn}</div>
+                  <div className="text-[10px] opacity-85 mt-0.5">{isAr ? preset.subAr : preset.subEn}</div>
+                </button>
+              ))}
+            </div>
+
+            {/* Eye Count Slider & Version */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mc-stone-card p-3">
+              <div>
+                <div className="flex items-center justify-between text-xs font-mc-mono font-bold mb-1">
+                  <label htmlFor="portal-min-eyes">
+                    {isAr ? 'الحد الأدنى للعيون الجاهزة:' : 'Minimum Pre-Existing Eyes:'}
+                  </label>
+                  <span className="text-[#047857] dark:text-[#34D399]">
+                    {portalActivatedOnly ? 12 : portalMinEyes} / 12
+                  </span>
+                </div>
+                <input
+                  id="portal-min-eyes"
+                  type="range"
+                  min={1}
+                  max={12}
+                  value={portalActivatedOnly ? 12 : portalMinEyes}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setPortalMinEyes(v);
+                    setPortalActivatedOnly(v >= 12);
+                  }}
+                  className="w-full accent-[#10B981] cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="portal-version" className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
+                  {isAr ? 'إصدار Java' : 'Java Version'}
+                </label>
+                <select
+                  id="portal-version"
+                  dir="ltr"
+                  value={version}
+                  onChange={(e) => handleVersionSelect(e.target.value)}
+                  className="w-full mc-slot px-2.5 py-1.5 text-xs font-mc-mono text-white outline-none"
+                >
+                  {SUPPORTED_VERSIONS.map((v) => (
+                    <option key={v} value={v} className="bg-[#1E293B]">
+                      {v === '1.21.4' ? '1.21.4 – 26.2' : v}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {(portalActivatedOnly || portalMinEyes >= 12) && (
+              <div className="p-2.5 bg-[#FFFBEB] dark:bg-[#451A03]/60 border border-[#F59E0B] text-xs text-[#92400E] dark:text-[#FDE68A]">
+                {isAr
+                  ? 'ملاحظة: احتمال التوليد العشوائي لـ 12/12 عيناً هو ~1 من 10^12، لذلك يختار المحرك من السجل الموثق ثم يعيد فحص البذرة والإحداثيات والعيون الـ 12 حياً عبر Cubiomes.'
+                  : 'Note: Natural 12/12 probability is ~1 in 10^12. This mode selects a verified 12-eye seed and re-validates all coordinates and 12 frames live in Cubiomes.'}
+              </div>
+            )}
+
+            {/* Collapsible Portal Advanced Options */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowPortalAdvanced((v) => !v)}
+                className="font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] hover:text-[#1E1E1E] dark:hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>{isAr ? 'خيارات متقدمة للبوابة (128 حصن، انقسام التشانك، المسافة)' : 'Advanced Portal Options (128 Strongholds, Chunk Split, Distance)'}</span>
+                {showPortalAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+
+              {showPortalAdvanced && (
+                <div className="mt-2.5 mc-stone-card p-3 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="portal-scan-limit" className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
+                        {isAr ? 'نطاق فحص الحصون لكل بذرة' : 'Strongholds per Seed'}
+                      </label>
+                      <select
+                        id="portal-scan-limit"
+                        value={portalScanStrongholds}
+                        onChange={(e) => setPortalScanStrongholds(Number(e.target.value))}
+                        className="w-full mc-slot px-2.5 py-1.5 text-xs font-mc-mono text-white outline-none"
+                      >
+                        <option value={3} className="bg-[#1E293B]">Ring 1 Only (3 Strongholds)</option>
+                        <option value={9} className="bg-[#1E293B]">Rings 1-2 (9 Strongholds - Default)</option>
+                        <option value={128} className="bg-[#1E293B]">All 8 Rings (128 Strongholds)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="portal-max-dist" className="block font-mc-mono text-[11px] font-bold uppercase text-[#555555] dark:text-[#94A3B8] mb-1">
+                        {isAr ? 'أقصى بُعد عن نقطة البداية' : 'Max Distance from Spawn'}
+                      </label>
+                      <select
+                        id="portal-max-dist"
+                        value={portalMaxSpawnDist}
+                        onChange={(e) => setPortalMaxSpawnDist(Number(e.target.value))}
+                        className="w-full mc-slot px-2.5 py-1.5 text-xs font-mc-mono text-white outline-none"
+                      >
+                        <option value={1500} className="bg-[#1E293B]">≤ 1,500m</option>
+                        <option value={3000} className="bg-[#1E293B]">≤ 3,000m</option>
+                        <option value={5000} className="bg-[#1E293B]">≤ 5,000m</option>
+                        <option value={25000} className="bg-[#1E293B]">≤ 25,000m (Rings 1-8)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#7C3AED] dark:text-[#C4B5FD] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={portalRequireSplit}
+                      onChange={(e) => setPortalRequireSplit(e.target.checked)}
+                      className="accent-[#7C3AED]"
+                    />
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>
+                      {isAr
+                        ? 'بوابات منقسمة عبر أكثر من Chunk فقط (Chunk-Split Anomaly)'
+                        : 'Multi-chunk Split Portals Only (Chunk-Split Anomaly)'}
+                    </span>
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {portalError && (
+              <div className="p-2.5 bg-[#450A0A] border border-[#EF4444] text-xs font-mc-mono text-[#FCA5A5]">
+                {portalError}
+              </div>
+            )}
+
+            {/* Portal Search CTA & Progress */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="font-mc-mono text-[11px] font-bold text-[#555555] dark:text-[#94A3B8]">
+                {isAr
+                  ? `الهدف: ${portalActivatedOnly ? '12/12 مفعّلة' : `${portalMinEyes}+ عيون`} · ${portalScanStrongholds} حصون/بذرة`
+                  : `Target: ${portalActivatedOnly ? '12/12 Activated' : `${portalMinEyes}+ Eyes`} · ${portalScanStrongholds} strongholds/seed`}
+              </div>
+
+              <div className="flex items-center gap-2">
+                {isSearching && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      abortRef.current?.abort();
+                      setIsSearching(false);
+                    }}
+                    className="mc-button px-3.5 py-2 text-xs font-mc-heading uppercase tracking-wider text-[#333] dark:text-[#E2E8F0] cursor-pointer"
+                  >
+                    {isAr ? 'إيقاف' : 'Stop'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleStartPortalSearch}
+                  disabled={isSearching}
+                  className="mc-btn-green px-5 py-2.5 text-xs font-mc-heading uppercase tracking-wider shadow-[2px_2px_0_#000] flex items-center gap-2 cursor-pointer disabled:opacity-40"
+                >
+                  {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4 text-[#FADB44]" />}
+                  <span>{isAr ? 'ابدأ البحث عن البوابة' : 'Find End Portal'}</span>
+                </button>
+              </div>
+            </div>
+
+            {isSearching && portalProgress && (
+              <div className="space-y-1">
+                <div className="flex flex-wrap justify-between gap-2 font-mc-mono text-[11px] text-[#555555] dark:text-[#94A3B8]" dir="ltr">
+                  <span>
+                    {portalProgress.seedsScanned.toLocaleString('en-US')} seeds · {portalProgress.ratePerSec}/s · {portalProgress.workersActive} worker(s)
+                  </span>
+                  <span className="text-[#047857] dark:text-[#34D399] font-bold">
+                    Best: {portalProgress.bestEyesSeen}/12
+                  </span>
+                </div>
+                <div className="h-2 w-full bg-[#252830] border border-[#444855]">
+                  <div
+                    className="h-full bg-[#10B981] transition-all duration-300"
+                    style={{ width: `${Math.min(100, Math.max(10, Math.round((portalProgress.bestEyesSeen / 12) * 100)))}%` }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
         {/* Quick Presets */}
         <div className="flex flex-wrap gap-1.5">
           {QUICK_COMBOS.map((combo) => (
@@ -531,13 +863,14 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
                   </label>
                   <select
                     id="wishlist-version"
+                    dir="ltr"
                     value={version}
                     onChange={(e) => handleVersionSelect(e.target.value)}
                     className="w-full mc-slot px-2.5 py-1.5 text-xs font-mc-mono text-white outline-none"
                   >
                     {SUPPORTED_VERSIONS.map((v) => (
                       <option key={v} value={v} className="bg-[#1E293B]">
-                        {v === '1.21.4' ? '1.21.4 – 26.3' : v}
+                        {v === '1.21.4' ? '1.21.4 – 26.2' : v}
                       </option>
                     ))}
                   </select>
@@ -675,7 +1008,89 @@ export default function WishlistFinder({ selectedVersion, onVersionChange, onSel
             </div>
           </div>
         )}
+          </>
+        )}
       </div>
+
+      {/* End Portal Search Result */}
+      {finderMode === 'end_portal' && portalResult && (
+        <div className="space-y-3">
+          {!portalResult.found ? (
+            <div className="mc-stone-card p-5 text-center space-y-1.5">
+              <AlertTriangle className="w-7 h-7 text-[#D97706] mx-auto" />
+              <div className="text-sm font-mc-heading uppercase text-[#1E1E1E] dark:text-[#F1F5F9]">
+                {isAr ? 'لم يتم العثور على بوابة مطابقة في السقف الحالي' : 'No matching portal found within scan budget'}
+              </div>
+              <p className="text-xs font-mc-mono text-[#555555] dark:text-[#94A3B8]">
+                {isAr
+                  ? `تم فحص ${portalResult.seeds_scanned.toLocaleString('en-US')} بذرة · أعلى نتيجة: ${portalResult.best_eyes_seen}/12`
+                  : `Scanned ${portalResult.seeds_scanned.toLocaleString('en-US')} seeds · Best seen: ${portalResult.best_eyes_seen}/12 (${portalResult.search_time_ms.toFixed(0)}ms)`}
+              </p>
+            </div>
+          ) : (
+            <div className="mc-stone-card p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2.5 py-1 text-[11px] font-mc-heading uppercase bg-[#047857] text-white">
+                    {portalResult.source === 'verified_12_eye_registry'
+                      ? (isAr ? 'سجل 12-Eye موثق + فحص Cubiomes' : 'Verified 12-Eye + Live C Check')
+                      : (isAr ? 'اكتشاف حي فوري' : 'Live RNG Discovery')}
+                  </span>
+                  <span className="font-mc-mono text-[11px] font-bold text-[#555555] dark:text-[#94A3B8]">
+                    ☕ Java {portalResult.version} · {portalResult.seeds_scanned} {isAr ? 'بذرة' : 'seeds'} · {(portalResult.search_time_ms / 1000).toFixed(2)}s
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <code className="mc-slot px-2.5 py-1 text-xs font-mc-mono text-[#FADB44] font-bold" dir="ltr">
+                    {portalResult.seed}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(`portal-seed-${portalResult.seed}`, portalResult.seed)}
+                    className="mc-button p-1.5 text-[#333] dark:text-[#CBD5E1] cursor-pointer"
+                    title={isAr ? 'نسخ البذرة' : 'Copy seed'}
+                  >
+                    {copiedKey === `portal-seed-${portalResult.seed}` ? (
+                      <Check className="w-3.5 h-3.5 text-[#5B8731]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <EndPortalFrameGrid
+                ring={portalResult.stronghold_ring}
+                staircaseX={portalResult.staircase_x}
+                staircaseZ={portalResult.staircase_z}
+                portalX={portalResult.portal_x}
+                portalY={portalResult.portal_y}
+                portalZ={portalResult.portal_z}
+                eyeCount={portalResult.eye_count}
+                eyeMask={portalResult.eye_mask}
+                chunkSpan={portalResult.chunk_span}
+                isActivated={portalResult.is_activated}
+                isSplitAnomaly={portalResult.is_split_anomaly}
+                status={portalResult.status}
+                distanceToSpawn={portalResult.distance_to_spawn}
+                sourceTag={portalResult.source}
+              />
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectSeed(portalResult.seed, portalResult.version)}
+                  className="mc-btn-green px-4 py-1.5 text-xs font-mc-heading uppercase tracking-wider shadow-[2px_2px_0_#000] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>{isAr ? 'افتح التحليل الكامل والخريطة' : 'Open Full Analysis & Map'}</span>
+                  {isAr ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tips Stone Card */}
       <div className="mc-stone-card p-3 flex items-start gap-2.5 text-[11px] text-[#555555] dark:text-[#94A3B8]">

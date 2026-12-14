@@ -261,6 +261,24 @@ function getStructureIconHtml(type: string): string {
       </div>
     `;
   }
+  if (norm.includes('abandoned') || norm.includes('camp')) {
+    return `
+      <div style="
+        width:22px; height:22px;
+        background:#451A03; border:1.5px solid #F59E0B;
+        box-shadow:1px 1px 0 #000;
+        display:flex; align-items:center; justify-content:center;
+        cursor:pointer;
+      ">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.5 21 14 3"/>
+          <path d="M20.5 21 10 3"/>
+          <path d="M15.5 21 12 15l-3.5 6"/>
+          <path d="M2 21h20"/>
+        </svg>
+      </div>
+    `;
+  }
   if (norm.includes('stronghold')) {
     return `
       <div style="
@@ -1040,37 +1058,109 @@ export default function SeedMapInner({
       });
     }
 
-    // Strongholds (End Portal Fortresses in Rings 1-2)
+    // Strongholds (End Portal Fortresses in Rings 1-8)
     if (strongholds?.structures && structureLayersRef.current) {
+      const maxStrongholdExtent = (strongholds.scan_limit ?? 9) > 9 ? 25000 : 5500;
       strongholds.structures.forEach((sh) => {
-        if (Math.abs(sh.x) > 5500 || Math.abs(sh.z) > 5500) return;
+        if (Math.abs(sh.x) > maxStrongholdExtent || Math.abs(sh.z) > maxStrongholdExtent) return;
         const shLatLng = mcToLatLng(sh.x, sh.z);
+        const portal = sh.portal;
+        const access = sh.access;
+        const eyeCount = portal?.eye_count ?? 0;
+        const isActivated = Boolean(portal?.is_activated);
+        const isSplit = Boolean(portal?.is_split_anomaly);
+        const shIconHtml = isActivated
+          ? `
+            <div style="position:relative;width:26px;height:26px;background:#064E3B;border:2px solid #FDE047;box-shadow:0 0 10px rgba(253,224,71,0.9), 1px 1px 0 #000;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FDE047" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3" fill="#FDE047"/>
+              </svg>
+              <span style="position:absolute;top:-7px;right:-8px;background:#F59E0B;color:#111;font-family:monospace;font-size:9px;font-weight:bold;padding:0 3px;border:1px solid #000;line-height:12px;">12</span>
+            </div>
+          `
+          : eyeCount > 0
+            ? `
+              <div style="position:relative;width:24px;height:24px;background:#022C22;border:1.5px solid #10B981;box-shadow:0 0 7px rgba(16,185,129,0.75), 1px 1px 0 #000;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                  <circle cx="12" cy="12" r="3" fill="#34D399"/>
+                </svg>
+                <span style="position:absolute;top:-6px;right:-6px;background:${isSplit ? '#7C3AED' : '#047857'};color:#FFF;font-family:monospace;font-size:8px;font-weight:bold;padding:0 2px;border:1px solid #000;line-height:11px;">${eyeCount}</span>
+              </div>
+            `
+            : getStructureIconHtml('Stronghold');
         const shIcon = L.divIcon({
           className: 'stronghold-pin',
-          html: getStructureIconHtml('Stronghold'),
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
+          html: shIconHtml,
+          iconSize: isActivated ? [26, 26] : [24, 24],
+          iconAnchor: isActivated ? [13, 13] : [12, 12],
           tooltipAnchor: [0, -8],
         });
-        const shTitle = locale === 'ar' ? `بوابة الإند (Stronghold #${sh.ring})` : `Stronghold (Ring ${sh.ring})`;
-        const shMarker = L.marker(shLatLng, { icon: shIcon, zIndexOffset: 720, title: `${shTitle} (${sh.x}, ${sh.z})` });
-        shMarker.bindPopup(`
-          <div style="background:#C6C6C6; color:#1E1E1E; padding:10px; font-family:monospace; font-size:11px; min-width:205px; border-top:2px solid #FFF; border-left:2px solid #FFF; border-right:2px solid #555; border-bottom:2px solid #555; box-shadow:2px 2px 0 #000;">
-            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-              <span style="font-weight:bold; font-size:12px; color:#047857;">👁️ ${shTitle}</span>
-              <span style="font-size:9px; background:#022C22; color:#34D399; padding:1px 4px; font-weight:bold;">RING ${sh.ring}</span>
+        const shTitle = locale === 'ar' ? `بوابة الإند (حلقة #${sh.ring})` : `Stronghold (Ring ${sh.ring})`;
+        const eyeBadgeText = portal?.found
+          ? (isActivated ? '✦ 12/12 LIT' : `${eyeCount}/12 EYES`)
+          : `RING ${sh.ring}`;
+        const eyeBadgeBg = isActivated ? '#B45309' : eyeCount > 0 ? '#047857' : '#022C22';
+        const eyeBadgeColor = isActivated ? '#FEF08A' : '#34D399';
+        const facingClean = portal?.facing ? String(portal.facing).replace(/[^a-zA-Z0-9_-]/g, '') : '';
+        const copiedLabel = locale === 'ar' ? '✓ تم النسخ!' : '✓ Copied!';
+        const portalRowsHtml = portal?.found
+          ? `
+            <div style="background:#1F2937;color:#E5E7EB;padding:5px 6px;margin-bottom:5px;border:1px solid #374151;font-size:10px;" dir="ltr">
+              <div style="color:#34D399;font-weight:bold;margin-bottom:2px;">Portal Room (${facingClean || 'north'}, ${portal.chunk_span} chunk${portal.chunk_span > 1 ? 's' : ''})</div>
+              <div>X: ${portal.portal_x} | Y: ${portal.portal_y} | Z: ${portal.portal_z}</div>
+              ${isSplit ? '<div style="color:#C4B5FD;margin-top:2px;">⚡ Multi-chunk portal frame split</div>' : ''}
             </div>
-            <div style="background:#8B8B8B; color:#FFFFFF; padding:4px 6px; border-top:1px solid #373737; border-left:1px solid #373737; border-right:1px solid #FFF; border-bottom:1px solid #FFF; margin-bottom:6px; font-weight:bold;" dir="ltr">
-              X: ${sh.x} &nbsp;|&nbsp; Z: ${sh.z}
+          `
+          : '';
+        const accessWarnParts: string[] = [];
+        if (access?.is_ocean_surface) accessWarnParts.push(locale === 'ar' ? '🌊 تحت المحيط' : '🌊 Ocean Dig');
+        if (access?.nearby_ancient_city) accessWarnParts.push(locale === 'ar' ? '💀 قرب مدينة قديمة' : '💀 Near Ancient City');
+        if (access?.nearby_trial_chambers) accessWarnParts.push(locale === 'ar' ? '⚔️ قرب غرف محاكمة' : '⚔️ Near Trial Chamber');
+        const accessHtml = access
+          ? `
+            <div style="color:#1E293B;font-size:10px;margin-bottom:6px;line-height:1.35;">
+              <div><strong>${locale === 'ar' ? 'العمق:' : 'Dig Depth:'}</strong> ${access.dig_depth}m (${locale === 'ar' ? 'السطح' : 'Surface'} Y=${access.surface_y})</div>
+              ${accessWarnParts.length > 0 ? `<div style="color:#991B1B;font-weight:bold;margin-top:2px;">${accessWarnParts.join(' · ')}</div>` : ''}
             </div>
-            <div style="color:#555555; font-size:10px; margin-bottom:6px; font-weight:bold;">
-              Spawn Dist: ${sh.distance_to_spawn.toFixed(0)}m
-            </div>
+          `
+          : '';
+        const portalTpBtnHtml = portal?.found
+          ? `
             <button
-              onclick="navigator.clipboard.writeText('/tp ${sh.x} ~ ${sh.z}'); const b=this; const prev=b.textContent; b.textContent='${locale === 'ar' ? '✓ تم النسخ!' : '✓ Copied!'}'; setTimeout(()=>b.textContent=prev,1500);"
-              style="width:100%; background:#047857; color:#FFFFFF; border-top:2px solid #34D399; border-left:2px solid #34D399; border-right:2px solid #065F46; border-bottom:2px solid #065F46; padding:4px 6px; font-size:11px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
+              onclick="navigator.clipboard.writeText('/tp ${portal.portal_x} ${portal.portal_y} ${portal.portal_z}'); const b=this; const prev=b.textContent; b.textContent='${copiedLabel}'; setTimeout(()=>b.textContent=prev,1500);"
+              style="width:100%;margin-bottom:4px;background:${isActivated ? '#B45309' : '#047857'};color:#FFFFFF;border-top:2px solid ${isActivated ? '#FDE047' : '#34D399'};border-left:2px solid ${isActivated ? '#FDE047' : '#34D399'};border-right:2px solid #065F46;border-bottom:2px solid #065F46;padding:4px 6px;font-size:11px;font-family:monospace;cursor:pointer;font-weight:bold;box-shadow:1px 1px 0 #000;"
             >
-              Copy /tp ${sh.x} ~ ${sh.z}
+              Portal /tp ${portal.portal_x} ${portal.portal_y} ${portal.portal_z}
+            </button>
+          `
+          : '';
+        const shMarker = L.marker(shLatLng, {
+          icon: shIcon,
+          zIndexOffset: isActivated ? 790 : 720,
+          title: `${shTitle} (${eyeCount}/12) (${sh.x}, ${sh.z})`,
+        });
+        shMarker.bindPopup(`
+          <div style="background:#C6C6C6; color:#1E1E1E; padding:10px; font-family:monospace; font-size:11px; min-width:225px; border-top:2px solid #FFF; border-left:2px solid #FFF; border-right:2px solid #555; border-bottom:2px solid #555; box-shadow:2px 2px 0 #000;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
+              <span style="font-weight:bold; font-size:12px; color:#047857;">👁️ ${shTitle}</span>
+              <span style="font-size:9px; background:${eyeBadgeBg}; color:${eyeBadgeColor}; padding:1px 5px; font-weight:bold;">${eyeBadgeText}</span>
+            </div>
+            ${portalRowsHtml}
+            <div style="background:#8B8B8B; color:#FFFFFF; padding:4px 6px; border-top:1px solid #373737; border-left:1px solid #373737; border-right:1px solid #FFF; border-bottom:1px solid #FFF; margin-bottom:5px; font-weight:bold;" dir="ltr">
+              Staircase X: ${sh.x} &nbsp;|&nbsp; Z: ${sh.z}
+            </div>
+            <div style="color:#444444; font-size:10px; margin-bottom:4px; font-weight:bold;">
+              Spawn Dist: ${sh.distance_to_spawn.toFixed(0)}m &middot; Ring ${sh.ring}
+            </div>
+            ${accessHtml}
+            ${portalTpBtnHtml}
+            <button
+              onclick="navigator.clipboard.writeText('/tp ${sh.x} ~ ${sh.z}'); const b=this; const prev=b.textContent; b.textContent='${copiedLabel}'; setTimeout(()=>b.textContent=prev,1500);"
+              style="width:100%; background:#374151; color:#FFFFFF; border-top:2px solid #6B7280; border-left:2px solid #6B7280; border-right:2px solid #1F2937; border-bottom:2px solid #1F2937; padding:4px 6px; font-size:10px; font-family:monospace; cursor:pointer; font-weight:bold; box-shadow:1px 1px 0 #000;"
+            >
+              Staircase /tp ${sh.x} ~ ${sh.z}
             </button>
           </div>
         `);

@@ -1,8 +1,9 @@
 #include "internal.h"
 
-int seedlens_analyze(
+int seedlens_analyze_with_options(
     int64_t seed,
     const char *minecraft_version,
+    int max_strongholds,
     SeedLensAnalysisResult *result
 )
 {
@@ -161,6 +162,7 @@ int seedlens_analyze(
         else if (st == Mansion) result->discovery_summary.mansion_count++;
         else if (st == Trail_Ruins) result->discovery_summary.trail_ruins_count++;
         else if (st == Trial_Chambers) result->discovery_summary.trial_chambers_count++;
+        else if (st == SEEDLENS_STRUCT_ABANDONED_CAMP) result->discovery_summary.abandoned_camp_count++;
     }
 
     /* Collect scenic and building landmarks */
@@ -187,8 +189,17 @@ int seedlens_analyze(
         result
     );
 
-    /* Collect Strongholds (Overworld End Portal Fortresses in Rings 1-2) */
+    /* Collect Strongholds (Overworld End Portal Fortresses; default 9 or deep 128) */
     collect_strongholds_internal(
+        (uint64_t)seed,
+        profile,
+        spawn_pos,
+        max_strongholds,
+        result
+    );
+
+    /* Surface verified 12-eye or suspected chunk-split portal anomalies */
+    append_portal_anomalies_internal(
         (uint64_t)seed,
         profile,
         spawn_pos,
@@ -196,4 +207,18 @@ int seedlens_analyze(
     );
 
     return 0;
+}
+
+int seedlens_analyze(
+    int64_t seed,
+    const char *minecraft_version,
+    SeedLensAnalysisResult *result
+)
+{
+    return seedlens_analyze_with_options(
+        seed,
+        minecraft_version,
+        SEEDLENS_DEFAULT_STRONGHOLDS,
+        result
+    );
 }

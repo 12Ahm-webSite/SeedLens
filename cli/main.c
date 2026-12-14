@@ -7,12 +7,12 @@
 static void print_usage(const char *prog, FILE *stream)
 {
     fprintf(stream, "Usage:\n");
-    fprintf(stream, "  %s <seed> [--version <version>]\n", prog);
+    fprintf(stream, "  %s <seed> [--version <version>] [--all-strongholds]\n", prog);
     fprintf(stream, "  %s find [--version <ver>] [--preset <preset>] [--landmark <type>]\n", prog);
     fprintf(stream, "          [--cluster <cat>] [--min-scenic <n>] [--min-building <n>]\n");
     fprintf(stream, "          [--max-dist <n>] [--start-seed <n>] [--max-seeds <n>]\n");
     fprintf(stream, "\nOptions:\n");
-    fprintf(stream, "  --version <ver>   Minecraft Java version (1.18.2, 1.19.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4)\n");
+    fprintf(stream, "  --version <ver>   Minecraft Java version (1.18.2, 1.19.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 26.3)\n");
     fprintf(stream, "  --preset <preset> Playstyle (mega_builder, dungeon_raider, aesthetic_creator, castaway_survivor, economy_mogul)\n");
     fprintf(stream, "  --landmark <type> Landmark archetype (cherry_caldera, mountain_crater, epic_clifftop, prime_building_basin, isolated_island)\n");
     fprintf(stream, "  --cluster <cat>   Cluster category (trading_metropolis, abyssal_hub, trial_chambers, spawn_outpost, strategic_mega_hub)\n");
@@ -104,6 +104,47 @@ static int handle_find_command(int argc, char *argv[])
     return 0;
 }
 
+static int handle_find_portal_command(int argc, char *argv[])
+{
+    SeedLensPortalFindQuery q;
+    memset(&q, 0, sizeof(q));
+    q.version = "1.21.4";
+    q.min_eyes = 1;
+    q.scan_strongholds = 9;
+    q.max_seeds_to_scan = 200;
+
+    for (int i = 2; i < argc; i++)
+    {
+        if (strcmp(argv[i], "--version") == 0 && i + 1 < argc) q.version = argv[++i];
+        else if (strcmp(argv[i], "--min-eyes") == 0 && i + 1 < argc) q.min_eyes = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--activated") == 0) q.activated_only = 1;
+        else if (strcmp(argv[i], "--split-anomaly") == 0) q.split_anomaly_only = 1;
+        else if (strcmp(argv[i], "--scan-strongholds") == 0 && i + 1 < argc) q.scan_strongholds = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--max-dist") == 0 && i + 1 < argc) q.max_spawn_distance = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--start-seed") == 0 && i + 1 < argc) q.start_seed = (int64_t)strtoll(argv[++i], NULL, 10);
+        else if (strcmp(argv[i], "--max-seeds") == 0 && i + 1 < argc) q.max_seeds_to_scan = atoi(argv[++i]);
+        else
+        {
+            fprintf(stderr, "Error: unrecognized argument '%s'.\n", argv[i]);
+            return 1;
+        }
+    }
+
+    SeedLensPortalFindResult res;
+    int ret = seedlens_find_portal(&q, &res);
+    if (ret == -2)
+    {
+        fprintf(stderr, "Error: unsupported Minecraft version '%s'.\n", q.version);
+        return 1;
+    }
+
+    char *json = seedlens_portal_find_result_to_json(&res);
+    if (!json) return 1;
+    fputs(json, stdout);
+    free(json);
+    return res.found ? 0 : 1;
+}
+
 int main(int argc, char *argv[])
 {
     if (argc < 2)
@@ -124,14 +165,24 @@ int main(int argc, char *argv[])
         return handle_find_command(argc, argv);
     }
 
+    if (strcmp(argv[1], "find-portal") == 0)
+    {
+        return handle_find_portal_command(argc, argv);
+    }
+
     const char *seed_str = argv[1];
     const char *version = "1.20.6";
+    int max_strongholds = SEEDLENS_DEFAULT_STRONGHOLDS;
 
     for (int i = 2; i < argc; i++)
     {
         if (strcmp(argv[i], "--version") == 0 && i + 1 < argc)
         {
             version = argv[++i];
+        }
+        else if (strcmp(argv[i], "--all-strongholds") == 0)
+        {
+            max_strongholds = SEEDLENS_MAX_STRONGHOLDS;
         }
         else
         {
@@ -155,22 +206,29 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    SeedLensAnalysisResult result;
-    int ret = seedlens_analyze(seed, version, &result);
+    SeedLensAnalysisResult *result = (SeedLensAnalysisResult *)calloc(1, sizeof(SeedLensAnalysisResult));
+    if (!result)
+    {
+        fprintf(stderr, "Error: out of memory allocating SeedLensAnalysisResult.\n");
+        return 1;
+    }
+    int ret = seedlens_analyze_with_options(seed, version, max_strongholds, result);
     if (ret != 0)
     {
         if (ret == -2)
         {
-            fprintf(stderr, "Error: unsupported Minecraft version '%s'. Supported versions: 1.18.2, 1.19.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4.\n", version);
+            fprintf(stderr, "Error: unsupported Minecraft version '%s'. Supported versions: 1.18.2, 1.19.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 26.3.\n", version);
         }
         else
         {
             fprintf(stderr, "Error: analysis failed for seed %lld (code %d).\n", (long long)seed, ret);
         }
+        free(result);
         return 1;
     }
 
-    char *json = seedlens_result_to_json(&result);
+    char *json = seedlens_result_to_json(result);
+    free(result);
     if (!json)
     {
         fprintf(stderr, "Error: failed to serialize analysis result to JSON.\n");

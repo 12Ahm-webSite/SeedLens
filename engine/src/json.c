@@ -224,7 +224,17 @@ char *seedlens_result_to_json(const SeedLensAnalysisResult *result)
     jbuf_printf(&b, "      \"Ocean Monument\": %d,\n", result->discovery_summary.monument_count);
     jbuf_printf(&b, "      \"Woodland Mansion\": %d,\n", result->discovery_summary.mansion_count);
     jbuf_printf(&b, "      \"Trail Ruins\": %d,\n", result->discovery_summary.trail_ruins_count);
-    jbuf_printf(&b, "      \"Trial Chambers\": %d\n", result->discovery_summary.trial_chambers_count);
+    if (result->discovery_summary.abandoned_camp_count > 0 ||
+        strcmp(result->minecraft_version, "26.3") == 0 ||
+        strcmp(result->minecraft_version, "26.4") == 0)
+    {
+        jbuf_printf(&b, "      \"Trial Chambers\": %d,\n", result->discovery_summary.trial_chambers_count);
+        jbuf_printf(&b, "      \"Abandoned Camp\": %d\n", result->discovery_summary.abandoned_camp_count);
+    }
+    else
+    {
+        jbuf_printf(&b, "      \"Trial Chambers\": %d\n", result->discovery_summary.trial_chambers_count);
+    }
     jbuf_append(&b, "    },\n");
     jbuf_append(&b, "    \"structures\": [\n");
 
@@ -392,18 +402,80 @@ char *seedlens_result_to_json(const SeedLensAnalysisResult *result)
     jbuf_append(&b, "    ]\n");
     jbuf_append(&b, "  },\n");
 
-    /* Strongholds (End Portal Fortresses in Overworld rings 1-2) */
+    /* Strongholds (End Portal Fortresses + 12-Eye Portal Room reconstruction) */
     jbuf_append(&b, "  \"strongholds\": {\n");
     jbuf_printf(&b, "    \"total_found\": %d,\n", result->strongholds.total_found);
+    jbuf_printf(&b, "    \"scan_limit\": %d,\n", result->strongholds.scan_limit);
+    jbuf_printf(&b, "    \"activated_count\": %d,\n", result->strongholds.activated_count);
+    jbuf_printf(&b, "    \"max_eye_count\": %d,\n", result->strongholds.max_eye_count);
+    jbuf_printf(&b, "    \"split_anomaly_count\": %d,\n", result->strongholds.split_anomaly_count);
     jbuf_append(&b, "    \"structures\": [\n");
     for (int i = 0; i < result->strongholds.total_found; i++)
     {
+        const __typeof__(result->strongholds.structures[0]) *sh = &result->strongholds.structures[i];
+        const PortalRoomInfo *pr = &sh->portal;
+        static const char *const FACING_NAMES[4] = { "north", "east", "south", "west" };
+        const char *facing_str = (pr->facing >= 0 && pr->facing < 4) ? FACING_NAMES[pr->facing] : "north";
+
         jbuf_append(&b, "      {\n");
-        jbuf_printf(&b, "        \"ring\": %d,\n", result->strongholds.structures[i].ring);
-        jbuf_printf(&b, "        \"x\": %d,\n", result->strongholds.structures[i].x);
-        jbuf_printf(&b, "        \"z\": %d,\n", result->strongholds.structures[i].z);
-        jbuf_printf(&b, "        \"distance_to_origin\": %.1f,\n", result->strongholds.structures[i].distance_to_origin);
-        jbuf_printf(&b, "        \"distance_to_spawn\": %.1f\n", result->strongholds.structures[i].distance_to_spawn);
+        jbuf_printf(&b, "        \"ring\": %d,\n", sh->ring);
+        jbuf_printf(&b, "        \"x\": %d,\n", sh->x);
+        jbuf_printf(&b, "        \"z\": %d,\n", sh->z);
+        jbuf_printf(&b, "        \"distance_to_origin\": %.1f,\n", sh->distance_to_origin);
+        jbuf_printf(&b, "        \"distance_to_spawn\": %.1f,\n", sh->distance_to_spawn);
+        jbuf_append(&b, "        \"portal\": {\n");
+        jbuf_printf(&b, "          \"found\": %s,\n", pr->found ? "true" : "false");
+        jbuf_printf(&b, "          \"piece_count\": %d,\n", pr->piece_count);
+        jbuf_printf(&b, "          \"facing\": \"%s\",\n", facing_str);
+        jbuf_printf(&b, "          \"portal_x\": %d,\n", pr->portal_x);
+        jbuf_printf(&b, "          \"portal_y\": %d,\n", pr->portal_y);
+        jbuf_printf(&b, "          \"portal_z\": %d,\n", pr->portal_z);
+        jbuf_printf(&b, "          \"room_bounds\": [%d, %d, %d, %d, %d, %d],\n",
+                    pr->room_min_x, pr->room_min_y, pr->room_min_z,
+                    pr->room_max_x, pr->room_max_y, pr->room_max_z);
+        jbuf_printf(&b, "          \"frame_bounds\": [%d, %d, %d, %d],\n",
+                    pr->frame_min_x, pr->frame_min_z, pr->frame_max_x, pr->frame_max_z);
+        jbuf_printf(&b, "          \"eye_count\": %d,\n", pr->eye_count);
+        jbuf_printf(&b, "          \"eye_mask\": %u,\n", (unsigned)pr->eye_mask);
+        jbuf_append(&b, "          \"frames\": [");
+        for (int f = 0; f < PORTAL_EYE_COUNT; f++)
+        {
+            jbuf_printf(&b, "%s%s", ((pr->eye_mask >> f) & 1u) ? "true" : "false",
+                        (f + 1 < PORTAL_EYE_COUNT) ? ", " : "");
+        }
+        jbuf_append(&b, "],\n");
+        jbuf_append(&b, "          \"frame_coords\": [");
+        for (int f = 0; f < PORTAL_EYE_COUNT; f++)
+        {
+            jbuf_printf(&b, "[%d, %d]%s", pr->frame_x[f], pr->frame_z[f],
+                        (f + 1 < PORTAL_EYE_COUNT) ? ", " : "");
+        }
+        jbuf_append(&b, "],\n");
+        jbuf_printf(&b, "          \"chunk_span\": %d,\n", pr->chunk_span);
+        jbuf_printf(&b, "          \"room_chunk_span\": %d,\n", pr->room_chunk_span);
+        jbuf_printf(&b, "          \"is_activated\": %s,\n", pr->is_activated ? "true" : "false");
+        jbuf_printf(&b, "          \"is_split_anomaly\": %s,\n", pr->is_split_anomaly ? "true" : "false");
+        jbuf_printf(&b, "          \"status\": \"%s\",\n", portal_status_name(pr->status));
+        jbuf_append(&b, "          \"chunks\": [");
+        for (int c = 0; c < pr->chunk_count; c++)
+        {
+            jbuf_printf(&b, "{\"cx\": %d, \"cz\": %d, \"eye_count\": %d, \"eye_mask\": %u, \"all_rolled\": %s}%s",
+                        pr->chunk_x[c], pr->chunk_z[c], pr->chunk_eye_count[c],
+                        (unsigned)pr->chunk_eye_mask[c], pr->chunk_all_rolled[c] ? "true" : "false",
+                        (c + 1 < pr->chunk_count) ? ", " : "");
+        }
+        jbuf_append(&b, "],\n");
+        jbuf_printf(&b, "          \"teleport_command\": \"/tp %d %d %d\"\n",
+                    pr->portal_x, pr->portal_y, pr->portal_z);
+        jbuf_append(&b, "        },\n");
+        jbuf_append(&b, "        \"access\": {\n");
+        jbuf_printf(&b, "          \"staircase_to_portal_distance\": %.1f,\n", sh->staircase_to_portal_distance);
+        jbuf_printf(&b, "          \"surface_y\": %d,\n", sh->surface_y);
+        jbuf_printf(&b, "          \"dig_depth\": %d,\n", sh->dig_depth);
+        jbuf_printf(&b, "          \"is_ocean_surface\": %s,\n", sh->is_ocean_surface ? "true" : "false");
+        jbuf_printf(&b, "          \"nearby_trial_chambers\": %s,\n", sh->nearby_trial_chambers ? "true" : "false");
+        jbuf_printf(&b, "          \"nearby_ancient_city\": %s\n", sh->nearby_ancient_city ? "true" : "false");
+        jbuf_append(&b, "        }\n");
         jbuf_printf(&b, "      }%s\n", (i + 1 < result->strongholds.total_found) ? "," : "");
     }
     jbuf_append(&b, "    ]\n");

@@ -1,14 +1,18 @@
 import type {
   AnalyzeSuccessResponse,
+  EndPortalFindQuery,
+  EndPortalFindResult,
+  EndPortalSearchProgress,
   WishlistQuery,
   WishlistMatchResult,
 } from '@/types/seedlens';
-import { analyzeSeedWasm, findDreamSeedWasm } from '@/lib/wasmEngine';
+import { analyzeSeedWasm, findDreamSeedWasm, findEndPortalWasm } from '@/lib/wasmEngine';
 
 export interface AnalyzeSeedParams {
   seed: string;
   version?: string;
   edition?: 'java' | 'bedrock';
+  scanAllStrongholds?: boolean;
   silentTelemetry?: boolean;
 }
 
@@ -28,12 +32,13 @@ export async function analyzeSeed({
   seed,
   version = '1.20.6',
   edition = 'java',
+  scanAllStrongholds = false,
   silentTelemetry = false,
 }: AnalyzeSeedParams): Promise<AnalyzeSuccessResponse> {
   if (typeof window !== 'undefined') {
     try {
       const t0 = performance.now();
-      const res = await analyzeSeedWasm(seed, version, edition);
+      const res = await analyzeSeedWasm(seed, version, edition, { scanAllStrongholds });
       if (!silentTelemetry) {
         reportWasmTelemetry({
           action: 'track_analyze',
@@ -61,6 +66,7 @@ export async function analyzeSeed({
       seed,
       version,
       edition,
+      scanAllStrongholds,
     }),
   });
 
@@ -115,4 +121,22 @@ export async function findDreamSeed(
   }
 
   return data as WishlistMatchResult;
+}
+
+export async function findEndPortalSeed(
+  query: EndPortalFindQuery,
+  onProgress?: (progress: EndPortalSearchProgress) => void,
+  signal?: AbortSignal
+): Promise<EndPortalFindResult> {
+  const res = await findEndPortalWasm(query, onProgress, signal);
+  if (res.found && res.seed) {
+    reportWasmTelemetry({
+      action: 'track_find',
+      preset: res.is_activated ? 'end_portal_12_eye' : 'end_portal_finder',
+      version: res.version,
+      matchedSeed: res.seed,
+      latencyMs: res.search_time_ms,
+    });
+  }
+  return res;
 }

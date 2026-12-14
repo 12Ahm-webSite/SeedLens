@@ -168,7 +168,7 @@ export default function DocumentationView() {
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 bg-[#17B85E] shadow-[0_0_6px_#17B85E]"></span>
             <span className="font-bold text-[#555555] dark:text-[#94A3B8]">
-              {isAr ? 'وثيقة مرجعية v4.5 (محرك خوارق التوليد، مستودع المجتمع، والمعمارية المتقدمة)' : 'Documentation Reference v4.5 (Anomaly Engine, Community Vault & Advanced Architecture)'}
+              {isAr ? 'وثيقة مرجعية v4.6 (اكتشاف بوابات الإند 12/12، دعم 26.3–26.4، ومحرك الخوارق)' : 'Documentation Reference v4.6 (12/12 End Portals, 26.3–26.4 Support & Anomaly Engine)'}
             </span>
           </div>
         </div>
@@ -196,9 +196,9 @@ export default function DocumentationView() {
               <div className="text-[#94A3B8] text-[10px] uppercase font-bold mb-1">
                 {isAr ? 'الإصدار النشط حالياً' : 'Current Active Release'}
               </div>
-              <div className="text-[#FADB44] font-bold text-lg font-mc-heading">SeedLens v4.5</div>
+              <div className="text-[#FADB44] font-bold text-lg font-mc-heading">SeedLens v4.6</div>
               <div className="text-[#17B85E] text-[11px] font-bold mt-1">
-                ● Anomalies, Vault & Multi-Lang
+                ● 12/12 Portals, 26.3/26.4 & Anomalies
               </div>
             </div>
           </div>
@@ -236,7 +236,55 @@ export default function DocumentationView() {
         <div className="space-y-10">
           {/* SECTION 1: Full Changelog */}
           <section id="changelog" aria-labelledby="heading-changelog" className="space-y-6 scroll-mt-24">
-            {/* Version 4.5 Card (Latest Active Release) */}
+            {/* Version 4.6 Card (Latest Active Release) */}
+            <div className="mc-gui-panel p-6 border-l-4 border-l-[#10B981] border-t-2 border-r-2 border-b-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-2 border-b border-[#A8A8A8] dark:border-[#2E3342]">
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-1 bg-[#10B981] text-white font-mc-heading text-xs font-bold shadow-[1px_1px_0_#047857]">
+                    v4.6
+                  </span>
+                  <h2 className="font-mc-heading text-lg font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+                    {isAr
+                      ? 'مكتشف بوابات الإند 12/12 ودعم ماينكرافت 26.3 و26.4 (Deep Freeze)'
+                      : '12/12 End Portal Discovery & Minecraft Java 26.3 / 26.4 Support'}
+                  </h2>
+                </div>
+                <span className="font-mc-mono text-xs bg-[#2A4413] text-[#89BD44] px-2 py-0.5 font-bold">
+                  {isAr ? 'ديسمبر 2026 (الإصدار النشط الأحدث v4.6)' : 'December 2026 (Latest Active v4.6)'}
+                </span>
+              </div>
+
+              <p className="text-xs sm:text-sm text-[#4E4E4E] dark:text-[#CBD5E1] mb-4 leading-relaxed font-medium">
+                {isAr
+                  ? 'إضافة محرك إعادة بناء غرف بوابات الإند وحساب العيون الـ 12 بدقة 100% عبر Xoroshiro لكل تشانك (بما فيها حالات انقسام التشانك)، مع توسيع محرك التوليد الداخلي لدعم Java 26.3 (المخيمات المهجورة Abandoned Camp، غابة Dappled Forest، وكهوف الكبريت) وJava 26.4 (كهوف الجليد Ice Caves وشجرة البيومات المحدثة ومعامل step_salt 40037).'
+                  : 'Introduces exact StrongholdPieces & per-chunk Xoroshiro 12-Eye End Portal reconstruction (including chunk-split anomaly detection), alongside full internal worldgen support for Java 26.3 (Abandoned Camps, Dappled Forest, Sulfur Caves) and Java 26.4 (Ice Caves, updated biome tree, and step_salt 40037).'}
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mc-mono">
+                <div className="mc-slot p-3">
+                  <div className="text-[#10B981] font-bold mb-1">
+                    {isAr ? '👁️ مكتشف بوابات الإند 12/12' : '👁️ 12/12 End Portal Finder'}
+                  </div>
+                  <p className="text-[#D4D4D4] text-[11px] leading-relaxed">
+                    {isAr
+                      ? 'فحص حتى 128 حصناً، عرض شبكة الإطارات الـ 12، وسجل بذور 12/12 موثقة لإصدارات 1.19.4–26.2 و26.3–26.4.'
+                      : 'Up to 128-stronghold scanning, 12-frame visual matrix, and verified 12-eye seed registries for 1.19.4–26.2 and 26.3–26.4.'}
+                  </p>
+                </div>
+                <div className="mc-slot p-3">
+                  <div className="text-[#F59E0B] font-bold mb-1">
+                    {isAr ? '⛺ دعم 26.3 و26.4 الكامل' : '⛺ Full 26.3 & 26.4 Worldgen'}
+                  </div>
+                  <p className="text-[#D4D4D4] text-[11px] leading-relaxed">
+                    {isAr
+                      ? 'تحديد دقيق لمواقع الحصون، المخيمات المهجورة (salt 91231127)، Dappled Forest، Sulfur Caves، وIce Caves.'
+                      : 'Accurate Stronghold relocation, Abandoned Camps (salt 91231127), Dappled Forest, Sulfur Caves, and Ice Caves.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Version 4.5 Card */}
             <div className="mc-gui-panel p-6 border-l-4 border-l-[#9333EA] border-t-2 border-r-2 border-b-2">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-2 border-b border-[#A8A8A8] dark:border-[#2E3342]">
                 <div className="flex items-center gap-2">
@@ -250,7 +298,7 @@ export default function DocumentationView() {
                   </h2>
                 </div>
                 <span className="font-mc-mono text-xs bg-[#2A4413] text-[#89BD44] px-2 py-0.5 font-bold">
-                  {isAr ? 'نوفمبر 2026 (الإصدار النشط الأحدث v4.5)' : 'November 2026 (Latest Active v4.5)'}
+                  {isAr ? 'نوفمبر 2026' : 'November 2026'}
                 </span>
               </div>
 
@@ -580,12 +628,12 @@ export default function DocumentationView() {
             {/* Intro text */}
             <div className="bg-[#B8B8B8] dark:bg-[#181B22] p-4 text-xs font-mc-mono border-t border-l border-[#FFFFFF] dark:border-[#303644] border-b border-r border-[#555555] dark:border-[#0E1015]">
               <h3 className="font-mc-heading text-sm font-bold text-[#EF4444] mb-1">
-                {isAr ? 'ما هي بذور خوارق التوليد (Glitched Seeds) ومحرك الاكتشاف المتقدم في SeedLens v4.5؟' : 'What are Worldgen Anomalies & the v4.5 Discovery Engine?'}
+                {isAr ? 'ما هي بذور خوارق التوليد (Glitched Seeds) ومحرك الاكتشاف المتقدم في SeedLens v4.6؟' : 'What are Worldgen Anomalies & the v4.6 Discovery Engine?'}
               </h3>
               <p className="text-[#333333] dark:text-[#CBD5E1] leading-relaxed mb-3">
                 {isAr
-                  ? 'في عالم ماينكرافت الواسع، تعتمد اللعبة على خوارزميات نويز معقدة ومولدات أرقام شبه عشوائية (PRNG) لتوزيع التضاريس والكهوف والمناجم وأبعاد الإند والنذر. وفي حالات نادرة جداً تكاد تكون مستحيلة (بذرة واحدة من بين مئات المليارات)، تتعرض هذه المعادلات لحالات شاذة تخلق عوالم مكسورة مذهلة ومحيرة تبدو كأنها خيال أو تعديل مودات! يقدم SeedLens v4.5 أول محرك بحث واكتشاف متقدم يجمع بين الرصد الخوارزمي المباشر للقلتشات الموثقة وبين محرك استكشاف رياضي مفتوح لاكتشاف الشواذ غير المعروفة مسبقاً.'
-                  : 'Minecraft uses complex noise algorithms and pseudo-random number generators (PRNG) to generate terrain, caves, mineshafts, Nether, and End dimensions. In extraordinarily rare mathematical edge-cases, these algorithms produce breathtaking broken worlds that feel like modded phenomena. SeedLens v4.5 introduces an advanced discovery engine combining algorithmic detection of known glitches with open-ended statistical discovery of unknown anomalies.'}
+                  ? 'في عالم ماينكرافت الواسع، تعتمد اللعبة على خوارزميات نويز معقدة ومولدات أرقام شبه عشوائية (PRNG) لتوزيع التضاريس والكهوف والمناجم وأبعاد الإند والنذر. وفي حالات نادرة جداً تكاد تكون مستحيلة (بذرة واحدة من بين مئات المليارات)، تتعرض هذه المعادلات لحالات شاذة تخلق عوالم مكسورة مذهلة ومحيرة تبدو كأنها خيال أو تعديل مودات! يقدم SeedLens v4.6 أول محرك بحث واكتشاف متقدم يجمع بين الرصد الخوارزمي المباشر للقلتشات الموثقة وبين محرك استكشاف رياضي مفتوح لاكتشاف الشواذ غير المعروفة مسبقاً.'
+                  : 'Minecraft uses complex noise algorithms and pseudo-random number generators (PRNG) to generate terrain, caves, mineshafts, Nether, and End dimensions. In extraordinarily rare mathematical edge-cases, these algorithms produce breathtaking broken worlds that feel like modded phenomena. SeedLens v4.6 introduces an advanced discovery engine combining algorithmic detection of known glitches with open-ended statistical discovery of unknown anomalies.'}
               </p>
             </div>
 

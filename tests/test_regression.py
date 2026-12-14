@@ -315,12 +315,12 @@ print("Test 9.3 (Full-depth cross-version structure coordinates, categories, and
 res_bedrock = run_cmd(["123456789", "--version", "bedrock"])
 assert res_bedrock.returncode == 1, "Expected failure for bedrock"
 assert "unsupported minecraft version 'bedrock'" in res_bedrock.stderr.lower()
-assert "supported versions: 1.18.2, 1.19.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4" in res_bedrock.stderr.lower()
+assert "supported versions: 1.18.2, 1.19.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 26.3" in res_bedrock.stderr.lower()
 
 res_117 = run_cmd(["123456789", "--version", "1.17"])
 assert res_117.returncode == 1, "Expected failure for 1.17"
 assert "unsupported minecraft version '1.17'" in res_117.stderr.lower()
-assert "supported versions: 1.18.2, 1.19.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4" in res_117.stderr.lower()
+assert "supported versions: 1.18.2, 1.19.4, 1.20.6, 1.21.1, 1.21.3, 1.21.4, 26.3" in res_117.stderr.lower()
 
 res_116 = run_cmd(["123456789", "--version", "1.16"])
 assert res_116.returncode == 1, "Expected failure for 1.16"

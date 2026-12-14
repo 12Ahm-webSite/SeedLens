@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "portal_discovery.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -117,6 +118,7 @@ typedef struct {
     int mansion_count;
     int trail_ruins_count;
     int trial_chambers_count;
+    int abandoned_camp_count;
     int truncated;
 } SeedLensDiscoverySummary;
 
@@ -268,16 +270,29 @@ typedef struct {
         } structures[128];
     } nether;
 
-    /* Strongholds (End Portal Fortresses in Overworld rings 1-2) */
+    /* Strongholds (End Portal Fortresses in Overworld; default 9 or deep 128) */
+#define SEEDLENS_DEFAULT_STRONGHOLDS 9
+#define SEEDLENS_MAX_STRONGHOLDS 128
     struct {
         int total_found;
+        int scan_limit;
+        int activated_count;
+        int max_eye_count;
+        int split_anomaly_count;
         struct {
             int ring;
             int x;
             int z;
             double distance_to_origin;
             double distance_to_spawn;
-        } structures[16];
+            PortalRoomInfo portal;
+            double staircase_to_portal_distance;
+            int surface_y;
+            int dig_depth;
+            int is_ocean_surface;
+            int nearby_trial_chambers;
+            int nearby_ancient_city;
+        } structures[SEEDLENS_MAX_STRONGHOLDS];
     } strongholds;
 } SeedLensAnalysisResult;
 
@@ -285,6 +300,13 @@ typedef struct {
 int seedlens_analyze(
     int64_t seed,
     const char *minecraft_version,
+    SeedLensAnalysisResult *result
+);
+
+int seedlens_analyze_with_options(
+    int64_t seed,
+    const char *minecraft_version,
+    int max_strongholds,
     SeedLensAnalysisResult *result
 );
 
@@ -341,6 +363,45 @@ int seedlens_find(
 
 char *seedlens_find_result_to_json(
     const SeedLensFindResult *result
+);
+
+/* Fast End Portal Finder Query */
+typedef struct {
+    const char *version;
+    int min_eyes;           /* 1..12 */
+    int activated_only;     /* 1 => require 12/12 activated */
+    int split_anomaly_only; /* 1 => require chunk_span > 1 with split eye pattern */
+    int scan_strongholds;   /* e.g. 3 (Ring 1), 9 (Rings 1-2), or 128 (All rings) */
+    int max_spawn_distance; /* 0 => any distance */
+    int64_t start_seed;
+    int max_seeds_to_scan;
+} SeedLensPortalFindQuery;
+
+/* Fast End Portal Finder Result */
+typedef struct {
+    int found;
+    int64_t seed;
+    char version[32];
+    char source[40];        /* "live_random_scan" | "verified_12_eye_registry" | "none" */
+    int stronghold_ring;
+    int staircase_x;
+    int staircase_z;
+    double distance_to_spawn;
+    PortalRoomInfo portal;
+    int seeds_scanned;
+    int strongholds_checked;
+    int best_eyes_seen;
+    int64_t best_seed_seen;
+    double search_time_ms;
+} SeedLensPortalFindResult;
+
+int seedlens_find_portal(
+    const SeedLensPortalFindQuery *query,
+    SeedLensPortalFindResult *result
+);
+
+char *seedlens_portal_find_result_to_json(
+    const SeedLensPortalFindResult *result
 );
 
 #ifdef __cplusplus

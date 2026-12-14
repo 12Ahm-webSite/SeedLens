@@ -49,7 +49,7 @@ const softwareSchema = {
   description:
     'High-performance Minecraft Java Edition seed intelligence and GIS analyzer powered by a deterministic C99/Cubiomes engine with WebAssembly execution.',
   url: siteUrl || 'https://seedlens.is-cool.dev',
-  softwareVersion: '4.5',
+  softwareVersion: '4.6',
 };
 
 const websiteSchema = {

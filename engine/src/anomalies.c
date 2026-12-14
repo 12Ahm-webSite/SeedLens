@@ -1046,3 +1046,96 @@ int collect_anomalies_internal(
 
     return total;
 }
+
+void append_portal_anomalies_internal(
+    uint64_t seed,
+    const VersionProfile *profile,
+    Pos spawn_pos,
+    SeedLensAnalysisResult *result
+)
+{
+    if (!profile || !result) return;
+    SeedLensAnomaliesResult *out = &result->anomalies;
+
+    for (int i = 0; i < result->strongholds.total_found && out->anomaly_count < SEEDLENS_MAX_ANOMALIES; i++)
+    {
+        const PortalRoomInfo *pr = &result->strongholds.structures[i].portal;
+        if (!pr->found) continue;
+        if (!pr->is_activated && !pr->is_split_anomaly) continue;
+
+        SeedLensAnomaly *an = &out->items[out->anomaly_count];
+        memset(an, 0, sizeof(*an));
+        an->id = out->anomaly_count + 1;
+        an->x = pr->portal_x;
+        an->y = pr->portal_y;
+        an->z = pr->portal_z;
+        double sdx = (double)(pr->portal_x - spawn_pos.x);
+        double sdz = (double)(pr->portal_z - spawn_pos.z);
+        an->distance_to_spawn = sqrt(sdx * sdx + sdz * sdz);
+        snprintf(an->dimension, sizeof(an->dimension), "overworld");
+        snprintf(an->edition_support, sizeof(an->edition_support), "java_exclusive");
+        snprintf(an->axis, sizeof(an->axis), pr->is_split_anomaly ? "chunk_boundary" : "subterranean");
+        snprintf(an->teleport_command, sizeof(an->teleport_command), "/tp %d %d %d", pr->portal_x, pr->portal_y, pr->portal_z);
+
+        if (pr->is_activated)
+        {
+            an->tier = ANOMALY_TIER_RARE_GENERATION;
+            an->component = DISCOVERY_COMPONENT_PATTERN_HUNTER;
+            an->validation_status = VALIDATION_STATUS_VERIFIED;
+            snprintf(an->category, sizeof(an->category), "activated_end_portal");
+            snprintf(an->subcategory, sizeof(an->subcategory), "natural_12_eye_portal");
+            snprintf(an->severity, sizeof(an->severity), "legendary");
+            snprintf(an->name_ar, sizeof(an->name_ar), "بوابة إند طبيعية مفعّلة بالكامل (12/12 عيناً)");
+            snprintf(an->name_en, sizeof(an->name_en), "Naturally Activated 12-Eye End Portal");
+            an->confidence_score = 100;
+            an->rarity_estimate = 0.000001;
+            snprintf(an->outlier_metric, sizeof(an->outlier_metric), "eyes: 12/12 (mask 0x%03x)", (unsigned)pr->eye_mask);
+            snprintf(an->technical_evidence, sizeof(an->technical_evidence),
+                     "Xoroshiro128++ PortalRoom.postProcess rolled all 12 frames >= 0.9F (mask 0x%03x) in chunk_span=%d",
+                     (unsigned)pr->eye_mask, pr->chunk_span);
+            an->tag_count = 3;
+            snprintf(an->tags[0], sizeof(an->tags[0]), "12_عيون_طبيعية");
+            snprintf(an->tags[1], sizeof(an->tags[1]), "بوابة_مفعلة");
+            snprintf(an->tags[2], sizeof(an->tags[2]), "واحد_في_تريليون");
+            snprintf(an->description_ar, sizeof(an->description_ar),
+                     "توليد نادر باحتمال يقارب 1 من تريليون: بوابة الإند عند (%d, %d, %d) تولّدت بجميع العيون الـ 12 ومفعّلة فوراً بدون أي تدخل!",
+                     pr->portal_x, pr->portal_y, pr->portal_z);
+            snprintf(an->description_en, sizeof(an->description_en),
+                     "1-in-a-trillion natural generation: End Portal at (%d, %d, %d) spawned pre-filled with all 12 Eyes of Ender and ready to enter.",
+                     pr->portal_x, pr->portal_y, pr->portal_z);
+            out->rare_generation_count++;
+        }
+        else
+        {
+            an->tier = ANOMALY_TIER_SUSPECTED_GLITCH;
+            an->component = DISCOVERY_COMPONENT_ANOMALY_HUNTER;
+            an->validation_status = VALIDATION_STATUS_PROVISIONAL;
+            snprintf(an->category, sizeof(an->category), "portal_chunk_split");
+            snprintf(an->subcategory, sizeof(an->subcategory), "half_lit_chunk_boundary");
+            snprintf(an->severity, sizeof(an->severity), "extreme");
+            snprintf(an->name_ar, sizeof(an->name_ar), "انقسام بوابة إند على حدود التشانكات (%d/12)", pr->eye_count);
+            snprintf(an->name_en, sizeof(an->name_en), "Chunk-Split Half-Activated End Portal (%d/12)", pr->eye_count);
+            an->confidence_score = 88;
+            an->rarity_estimate = 0.000001;
+            snprintf(an->outlier_metric, sizeof(an->outlier_metric), "chunk_span: %d, eyes: %d/12", pr->chunk_span, pr->eye_count);
+            snprintf(an->technical_evidence, sizeof(an->technical_evidence),
+                     "Portal 5x5 ring spans %d chunks with asymmetric per-chunk 12-eye roll; suspect glitch pending 1.21 neighbor update verification",
+                     pr->chunk_span);
+            an->tag_count = 3;
+            snprintf(an->tags[0], sizeof(an->tags[0]), "انقسام_تشانك");
+            snprintf(an->tags[1], sizeof(an->tags[1]), "شذوذ_محتمل");
+            snprintf(an->tags[2], sizeof(an->tags[2]), "حدود_البوابة");
+            snprintf(an->description_ar, sizeof(an->description_ar),
+                     "شذوذ محتمل (Suspected Glitch): تنقسم حلقة البوابة عبر %d تشانكات حيث نجحت رمية التفعيل في أحد التشانكات دون الآخر؛ النتيجة الميدانية تعتمد على تحديثات الجوار في نسختك.",
+                     pr->chunk_span);
+            snprintf(an->description_en, sizeof(an->description_en),
+                     "Suspected glitch: 5x5 portal frame spans %d chunks with asymmetric chunk-pass activation; exact in-game state requires verification against chunk neighbor updates.",
+                     pr->chunk_span);
+            out->anomaly_tier_count++;
+        }
+
+        validate_and_classify_anomaly(an, seed, profile);
+        out->anomaly_count++;
+        out->total_found = out->anomaly_count;
+    }
+}

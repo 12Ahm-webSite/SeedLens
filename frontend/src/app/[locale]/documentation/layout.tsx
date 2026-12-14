@@ -83,12 +83,12 @@ export async function generateMetadata({
   const isEn = locale === 'en';
 
   const title = isEn
-    ? 'Official Documentation, Worldgen Anomalies & Technical Reference v4.5'
-    : 'دليل التوثيق، خوارق التوليد والمعمارية وسجل التحديثات v4.5';
+    ? 'Official Documentation, Worldgen Anomalies & Technical Reference v4.6'
+    : 'دليل التوثيق، خوارق التوليد والمعمارية وسجل التحديثات v4.6';
 
   const description = isEn
-    ? 'SeedLens technical guide: Worldgen anomalies, side-by-side comparison, community vault, reverse finder, Cubiomes C pipeline, and Bedrock parity.'
-    : 'الدليل الشامل لمنصة SeedLens v4.5: خوارق وقلتشات التوليد، مقارنة البذور، مستودع المجتمع، البحث العكسي، ومحاكي Cubiomes C.';
+    ? 'SeedLens technical guide: End Portal 12/12 discovery, Java 26.3/26.4 support, Worldgen anomalies, reverse finder, Cubiomes C pipeline, and Bedrock parity.'
+    : 'الدليل الشامل لمنصة SeedLens v4.6: اكتشاف بوابات الإند 12/12، دعم 26.3 و26.4، خوارق وقلتشات التوليد، البحث العكسي، ومحاكي Cubiomes C.';
 
   return {
     title,

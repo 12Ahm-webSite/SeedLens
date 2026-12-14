@@ -5,15 +5,16 @@ export const SUPPORTED_VERSIONS = [
   '1.21.1',
   '1.21.3',
   '1.21.4',
+  '26.3',
+  '26.4',
 ] as const;
 export type SupportedVersion = (typeof SUPPORTED_VERSIONS)[number];
 export const DEFAULT_VERSION: SupportedVersion = '1.20.6';
 export const SUPPORTED_EDITIONS = ['java'] as const;
 
 export function formatVersionOptionLabel(version: string): string {
-  return version === '1.21.4'
-    ? 'Minecraft Java 1.21.4 – 26.3'
-    : `Minecraft Java ${version}`;
+  if (version === '1.21.4') return 'Minecraft Java 1.21.4 – 26.2';
+  return `Minecraft Java ${version}`;
 }
 
 export function resolveCanonicalSeedString(data: {
@@ -190,9 +191,15 @@ export function validateVersion(version: unknown): {
     trimmedVersion === '1.21-wd' ||
     trimmedVersion === 'winter-drop' ||
     /^1\.21\.(?:[5-9]|1[01])$/.test(trimmedVersion) ||
-    /^26\.[1-3]$/.test(trimmedVersion)
+    /^26\.[12]$/.test(trimmedVersion)
   ) {
     return { valid: true, version: '1.21.4' };
+  }
+  if (trimmedVersion === '26.3') {
+    return { valid: true, version: '26.3' };
+  }
+  if (trimmedVersion === '26.4' || trimmedVersion === '26.4.1') {
+    return { valid: true, version: '26.4' };
   }
 
   return {
@@ -208,6 +215,7 @@ export interface VersionFeatures {
   hasTrailRuins: boolean;
   hasTrialChambers: boolean;
   hasPaleGarden: boolean;
+  hasAbandonedCamp: boolean;
 }
 
 export function getVersionFeatures(version: string): VersionFeatures {
@@ -215,8 +223,8 @@ export function getVersionFeatures(version: string): VersionFeatures {
   const v = res.valid ? res.version : DEFAULT_VERSION;
   const is118 = v.startsWith('1.18');
   const is119 = v.startsWith('1.19');
-  const is121 = v.startsWith('1.21');
-  const is1214 = v === '1.21.4';
+  const is121 = v.startsWith('1.21') || v === '26.3' || v === '26.4';
+  const is1214 = v === '1.21.4' || v === '26.3' || v === '26.4';
 
   return {
     hasAncientCity: !is118,
@@ -224,6 +232,7 @@ export function getVersionFeatures(version: string): VersionFeatures {
     hasTrailRuins: !is118 && !is119,
     hasTrialChambers: is121,
     hasPaleGarden: is1214,
+    hasAbandonedCamp: v === '26.3' || v === '26.4',
   };
 }
 

@@ -377,7 +377,7 @@ static int match_cluster_category_fast(
         int found_sh = 0;
         for (int i = 0; i < 3; i++)
         {
-            nextStronghold(&sh, g);
+            sl_next_stronghold_for_profile(profile, &sh, g);
             double d = distance_xy(sh.pos.x, sh.pos.z, spawn_pos.x, spawn_pos.z);
             if (d <= (double)(max_dist < 1800 ? 1800 : max_dist) && d < best_d)
             {
@@ -951,5 +951,248 @@ char *seedlens_find_result_to_json(const SeedLensFindResult *res)
         res->search_time_ms
     );
 
+    return buf;
+}
+
+int seedlens_find_portal(
+    const SeedLensPortalFindQuery *query,
+    SeedLensPortalFindResult *result
+)
+{
+    if (!query || !result) return -1;
+
+    memset(result, 0, sizeof(*result));
+    snprintf(result->source, sizeof(result->source), "none");
+
+    struct timespec t_start;
+    clock_gettime(CLOCK_MONOTONIC, &t_start);
+
+    const VersionProfile *profile = query->version ? get_version_profile(query->version) : get_default_version_profile();
+    if (!profile) return -2;
+
+    snprintf(result->version, sizeof(result->version), "%s", profile->canonical_name);
+
+    int min_eyes = query->min_eyes;
+    if (query->activated_only) min_eyes = 12;
+    if (min_eyes < 0) min_eyes = 0;
+    if (min_eyes > PORTAL_EYE_COUNT) min_eyes = PORTAL_EYE_COUNT;
+
+    int scan_sh = query->scan_strongholds > 0 ? query->scan_strongholds : SEEDLENS_DEFAULT_STRONGHOLDS;
+    if (scan_sh > SEEDLENS_MAX_STRONGHOLDS) scan_sh = SEEDLENS_MAX_STRONGHOLDS;
+
+    int max_dist = query->max_spawn_distance > 0 ? query->max_spawn_distance : 0;
+    int max_seeds = query->max_seeds_to_scan > 0 ? query->max_seeds_to_scan : 200;
+
+    Generator g;
+    setupGenerator(&g, profile->mc_enum, 0);
+
+    /* Path A: Naturally Activated 12-Eye Portals (10^-12 blind odds) -> Verified 12-Eye Registry + Live On-Device Verification */
+    if (query->activated_only || min_eyes >= 7)
+    {
+        static const uint64_t VERIFIED_12_EYE_SEEDS_121[] = {
+            2598577000427963780ULL,
+            2040984539113960933ULL,
+            258675504679774469ULL,
+            6716565378157451232ULL,
+            (uint64_t)(int64_t)-2627568906264457629LL,
+            2167639171577121782ULL
+        };
+        static const uint64_t VERIFIED_12_EYE_SEEDS_263[] = {
+            (uint64_t)(int64_t)-2988982707247903391LL,
+            (uint64_t)(int64_t)-4978194662617597268LL
+        };
+        const uint64_t *reg = profile->use_26_3_worldgen ? VERIFIED_12_EYE_SEEDS_263 : VERIFIED_12_EYE_SEEDS_121;
+        const int reg_count = profile->use_26_3_worldgen
+            ? (int)(sizeof(VERIFIED_12_EYE_SEEDS_263) / sizeof(VERIFIED_12_EYE_SEEDS_263[0]))
+            : (int)(sizeof(VERIFIED_12_EYE_SEEDS_121) / sizeof(VERIFIED_12_EYE_SEEDS_121[0]));
+        uint64_t seed_off = (uint64_t)query->start_seed;
+        int start_idx = (int)(seed_off % (uint64_t)reg_count);
+
+        for (int r = 0; r < reg_count; r++)
+        {
+            uint64_t seed = reg[(start_idx + r) % reg_count];
+            result->seeds_scanned++;
+
+            applySeed(&g, DIM_OVERWORLD, seed);
+            Pos spawn_pos = getSpawn(&g);
+
+            StrongholdIter sh;
+            initFirstStronghold(&sh, profile->mc_enum, seed);
+
+            int reg_limit = scan_sh < 9 ? 9 : scan_sh;
+            for (int i = 0; i < reg_limit; i++)
+            {
+                int cur_ring = sh.ringnum + 1;
+                int more = sl_next_stronghold_for_profile(profile, &sh, &g);
+                result->strongholds_checked++;
+
+                PortalRoomInfo pr;
+                if (portal_evaluate_eyes_with_salt(profile->mc_enum, profile->portal_step_salt, seed, sh.pos.x >> 4, sh.pos.z >> 4, &pr))
+                {
+                    if (pr.eye_count > result->best_eyes_seen)
+                    {
+                        result->best_eyes_seen = pr.eye_count;
+                        result->best_seed_seen = (int64_t)seed;
+                    }
+                    double dist = distance_xy((double)pr.portal_x, (double)pr.portal_z,
+                                              (double)spawn_pos.x, (double)spawn_pos.z);
+                    int ok_eyes = query->activated_only ? pr.is_activated : (pr.eye_count >= min_eyes);
+                    int ok_dist = (max_dist <= 0 || dist <= (double)max_dist);
+                    if (ok_eyes && ok_dist)
+                    {
+                        result->found = 1;
+                        result->seed = (int64_t)seed;
+                        snprintf(result->source, sizeof(result->source), "verified_12_eye_registry");
+                        result->stronghold_ring = cur_ring;
+                        result->staircase_x = sh.pos.x;
+                        result->staircase_z = sh.pos.z;
+                        result->distance_to_spawn = dist;
+                        result->portal = pr;
+                        result->search_time_ms = elapsed_ms_since(&t_start);
+                        return 0;
+                    }
+                }
+                if (more <= 0) break;
+            }
+        }
+
+        result->search_time_ms = elapsed_ms_since(&t_start);
+        return -3;
+    }
+
+    /* Path B: Live Cryptographic Random Scan for 1-6+ Eye Portals & Chunk-Split Portals */
+    uint64_t base_seed = get_initial_seed(query->start_seed);
+
+    for (int step = 0; step < max_seeds; step++)
+    {
+        uint64_t seed = base_seed + (uint64_t)step * 0x9e3779b97f4a7c15ULL;
+        result->seeds_scanned++;
+
+        applySeed(&g, DIM_OVERWORLD, seed);
+        Pos spawn_pos = {0, 0};
+        if (max_dist > 0)
+        {
+            spawn_pos = getSpawn(&g);
+        }
+
+        StrongholdIter sh;
+        initFirstStronghold(&sh, profile->mc_enum, seed);
+
+        for (int i = 0; i < scan_sh; i++)
+        {
+            int cur_ring = sh.ringnum + 1;
+            int more = sl_next_stronghold_for_profile(profile, &sh, &g);
+
+            if (max_dist > 0)
+            {
+                double rough_dist = distance_xy((double)sh.pos.x, (double)sh.pos.z,
+                                                (double)spawn_pos.x, (double)spawn_pos.z);
+                if (rough_dist > (double)max_dist + 160.0)
+                {
+                    if (more <= 0) break;
+                    continue;
+                }
+            }
+
+            result->strongholds_checked++;
+            PortalRoomInfo pr;
+            if (portal_evaluate_eyes_with_salt(profile->mc_enum, profile->portal_step_salt, seed, sh.pos.x >> 4, sh.pos.z >> 4, &pr))
+            {
+                if (pr.eye_count > result->best_eyes_seen)
+                {
+                    result->best_eyes_seen = pr.eye_count;
+                    result->best_seed_seen = (int64_t)seed;
+                }
+
+                int split_ok = !query->split_anomaly_only || (pr.chunk_span > 1 && pr.chunk_count >= 2);
+                if (pr.eye_count >= min_eyes && split_ok)
+                {
+                    if (max_dist <= 0) spawn_pos = getSpawn(&g);
+                    double dist = distance_xy((double)pr.portal_x, (double)pr.portal_z,
+                                              (double)spawn_pos.x, (double)spawn_pos.z);
+                    if (max_dist <= 0 || dist <= (double)max_dist)
+                    {
+                        result->found = 1;
+                        result->seed = (int64_t)seed;
+                        snprintf(result->source, sizeof(result->source), "live_random_scan");
+                        result->stronghold_ring = cur_ring;
+                        result->staircase_x = sh.pos.x;
+                        result->staircase_z = sh.pos.z;
+                        result->distance_to_spawn = dist;
+                        result->portal = pr;
+                        result->search_time_ms = elapsed_ms_since(&t_start);
+                        return 0;
+                    }
+                }
+            }
+
+            if (more <= 0) break;
+        }
+    }
+
+    result->search_time_ms = elapsed_ms_since(&t_start);
+    return -3;
+}
+
+char *seedlens_portal_find_result_to_json(const SeedLensPortalFindResult *res)
+{
+    if (!res) return NULL;
+    size_t buf_size = 4096;
+    char *buf = (char *)malloc(buf_size);
+    if (!buf) return NULL;
+
+    const PortalRoomInfo *pr = &res->portal;
+    snprintf(buf, buf_size,
+        "{\n"
+        "  \"found\": %s,\n"
+        "  \"seed\": \"%lld\",\n"
+        "  \"version\": \"%s\",\n"
+        "  \"source\": \"%s\",\n"
+        "  \"stronghold_ring\": %d,\n"
+        "  \"staircase_x\": %d,\n"
+        "  \"staircase_z\": %d,\n"
+        "  \"distance_to_spawn\": %.1f,\n"
+        "  \"portal_x\": %d,\n"
+        "  \"portal_y\": %d,\n"
+        "  \"portal_z\": %d,\n"
+        "  \"eye_count\": %d,\n"
+        "  \"eye_mask\": %u,\n"
+        "  \"chunk_span\": %d,\n"
+        "  \"is_activated\": %s,\n"
+        "  \"is_split_anomaly\": %s,\n"
+        "  \"status\": \"%s\",\n"
+        "  \"teleport_command\": \"/tp %d %d %d\",\n"
+        "  \"seeds_scanned\": %d,\n"
+        "  \"strongholds_checked\": %d,\n"
+        "  \"best_eyes_seen\": %d,\n"
+        "  \"best_seed_seen\": \"%lld\",\n"
+        "  \"search_time_ms\": %.1f\n"
+        "}\n",
+        res->found ? "true" : "false",
+        (long long)res->seed,
+        res->version,
+        res->source,
+        res->stronghold_ring,
+        res->staircase_x,
+        res->staircase_z,
+        res->distance_to_spawn,
+        pr->portal_x,
+        pr->portal_y,
+        pr->portal_z,
+        pr->eye_count,
+        (unsigned)pr->eye_mask,
+        pr->chunk_span,
+        pr->is_activated ? "true" : "false",
+        pr->is_split_anomaly ? "true" : "false",
+        portal_status_name(pr->status),
+        pr->portal_x,
+        pr->portal_y,
+        pr->portal_z,
+        res->seeds_scanned,
+        res->strongholds_checked,
+        res->best_eyes_seen,
+        (long long)res->best_seed_seen,
+        res->search_time_ms
+    );
     return buf;
 }

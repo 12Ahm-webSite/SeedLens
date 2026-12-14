@@ -8,6 +8,8 @@ import ClusterDetailsModal from '@/components/ClusterDetailsModal';
 import SeedMap from '@/components/SeedMap';
 import EmptyState from '@/components/EmptyState';
 import AnomalyBanner from '@/components/AnomalyBanner';
+import EndPortalFrameGrid from '@/components/EndPortalFrameGrid';
+import { analyzeSeed } from '@/lib/api';
 import { useLanguage } from '@/context/LanguageContext';
 import {
   Copy,
@@ -30,6 +32,8 @@ import {
   Bookmark,
   BookmarkCheck,
   Flame,
+  Eye,
+  Loader2,
 } from 'lucide-react';
 import WaypointsModal from '@/components/WaypointsModal';
 import PostcardModal from '@/components/PostcardModal';
@@ -40,6 +44,7 @@ import communitySeedsData from '@/data/community_seeds.json';
 interface AnalysisResultsProps {
   data: AnalyzeSuccessResponse;
   onTryAnotherSeed?: () => void;
+  onUpdateResults?: (updated: AnalyzeSuccessResponse) => void;
   edition?: 'java' | 'bedrock';
 }
 
@@ -55,6 +60,7 @@ type ViewMode = 'split' | 'cards' | 'map';
 export default function AnalysisResults({
   data,
   onTryAnotherSeed,
+  onUpdateResults,
   edition = 'java',
 }: AnalysisResultsProps) {
   const { t, locale, translateCategory } = useLanguage();
@@ -90,6 +96,9 @@ export default function AnalysisResults({
   const [showPostcardModal, setShowPostcardModal] = useState(false);
   const [bookmarked, setBookmarked] = useState<boolean>(false);
   const [copiedHighlightTp, setCopiedHighlightTp] = useState<string | null>(null);
+  const [isDeepScanningPortals, setIsDeepScanningPortals] = useState<boolean>(false);
+  const [deepScanError, setDeepScanError] = useState<string | null>(null);
+  const [showAllStrongholds, setShowAllStrongholds] = useState<boolean>(false);
 
   React.useEffect(() => {
     setBookmarked(isBookmarked(canonicalSeed));
@@ -100,7 +109,49 @@ export default function AnalysisResults({
     setSelectedLandmarkId(null);
     setUserCoordX(String(data.world_spawn?.x ?? 0));
     setUserCoordZ(String(data.world_spawn?.z ?? 0));
+    setDeepScanError(null);
+    setShowAllStrongholds(false);
   }, [canonicalSeed, minecraft_version]);
+
+  const sortedStrongholds = useMemo(() => {
+    const list = [...(strongholds?.structures ?? [])];
+    list.sort((a, b) => {
+      const aAct = a.portal?.is_activated ? 1 : 0;
+      const bAct = b.portal?.is_activated ? 1 : 0;
+      if (bAct !== aAct) return bAct - aAct;
+      const aEyes = a.portal?.eye_count ?? -1;
+      const bEyes = b.portal?.eye_count ?? -1;
+      if (bEyes !== aEyes) return bEyes - aEyes;
+      return a.distance_to_spawn - b.distance_to_spawn;
+    });
+    return list;
+  }, [strongholds]);
+
+  const activatedPortalCount = useMemo(
+    () => sortedStrongholds.filter((s) => s.portal?.is_activated).length,
+    [sortedStrongholds]
+  );
+
+  const handleDeepScanStrongholds = async () => {
+    if (isDeepScanningPortals || edition === 'bedrock') return;
+    setIsDeepScanningPortals(true);
+    setDeepScanError(null);
+    try {
+      const updated = await analyzeSeed({
+        seed: canonicalSeed,
+        version: minecraft_version,
+        edition,
+        scanAllStrongholds: true,
+      });
+      if (updated && updated.strongholds) {
+        onUpdateResults?.(updated);
+      }
+    } catch (err) {
+      setDeepScanError(err instanceof Error ? err.message : 'Scan failed');
+    } finally {
+      setIsDeepScanningPortals(false);
+    }
+  };
 
   const handleToggleBookmark = () => {
     if (bookmarked) {
@@ -263,15 +314,16 @@ export default function AnalysisResults({
   );
 
   const keyNearbyStructures = useMemo(() => {
-    const picked: { type: string; x: number; z: number; dist: number; labelAr: string }[] = [];
+    const picked: { type: string; x: number; z: number; dist: number; labelAr: string; extra?: string }[] = [];
     if (strongholds?.structures?.[0]) {
-      const sh = strongholds.structures[0];
+      const sh = sortedStrongholds[0] || strongholds.structures[0];
       picked.push({
         type: 'Stronghold',
-        x: sh.x,
-        z: sh.z,
+        x: sh.portal?.found ? sh.portal.portal_x : sh.x,
+        z: sh.portal?.found ? sh.portal.portal_z : sh.z,
         dist: Math.round(sh.distance_to_spawn),
         labelAr: 'بوابة الإند',
+        extra: sh.portal?.found ? `${sh.portal.eye_count}/12` : undefined,
       });
     }
     if (!discovery?.structures) return picked;
@@ -279,6 +331,7 @@ export default function AnalysisResults({
       'Woodland Mansion',
       'Ancient City',
       'Trial Chambers',
+      'Abandoned Camp',
       'Village',
       'Pillager Outpost',
       'Ocean Monument',
@@ -287,6 +340,7 @@ export default function AnalysisResults({
       'Woodland Mansion': 'قصر الغابة',
       'Ancient City': 'مدينة قديمة',
       'Trial Chambers': 'غرف محاكمة',
+      'Abandoned Camp': 'مخيم مهجور',
       'Village': 'قرية',
       'Pillager Outpost': 'مخفر اللصوص',
       'Ocean Monument': 'معبد المحيط',
@@ -306,7 +360,7 @@ export default function AnalysisResults({
       }
     }
     return picked.slice(0, 4);
-  }, [discovery, strongholds]);
+  }, [discovery, strongholds, sortedStrongholds]);
 
   const seedStrengthBonusNote = useMemo(() => {
     const notesAr: string[] = [];
@@ -616,6 +670,11 @@ export default function AnalysisResults({
                     <span className="font-bold text-[#5B8731] dark:text-[#89BD44]">
                       {locale === 'ar' ? st.labelAr : st.type}
                     </span>
+                    {st.extra && (
+                      <span className="px-1 bg-[#065F46] text-[#FEF08A] text-[10px] font-bold">
+                        {st.extra}
+                      </span>
+                    )}
                     <span className="text-[#666666] dark:text-[#94A3B8]">
                       ({st.dist}{locale === 'ar' ? 'م' : 'm'})
                     </span>
@@ -684,10 +743,15 @@ export default function AnalysisResults({
             }`}
         >
           <Flame className="w-4 h-4 text-[#FDE047]" />
-          <span>{locale === 'ar' ? 'مصفوفة النذر والبوابات' : 'Nether & Portals'}</span>
+          <span>{locale === 'ar' ? 'مصفوفة النذر وبوابات الإند' : 'Nether & End Portals'}</span>
           <span className="px-1.5 py-0.5 bg-black/30 text-xs font-mono font-bold rounded">
-            {nether?.total_found ?? 0}
+            {(nether?.total_found ?? 0) + (strongholds?.total_found ?? 0)}
           </span>
+          {activatedPortalCount > 0 && (
+            <span className="px-1.5 py-0.5 bg-[#B45309] text-[#FEF08A] text-[10px] font-mono font-bold rounded border border-[#FDE047]">
+              ✦ 12/12
+            </span>
+          )}
         </button>
       </div>
 
@@ -913,6 +977,102 @@ export default function AnalysisResults({
 
                 return (
                   <div className="space-y-4">
+                    {/* End Portal Discovery Section (Java Edition) */}
+                    <div className="mc-gui-panel p-4 space-y-3 border-2 border-[#047857]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Eye className="w-4 h-4 text-[#10B981]" />
+                          <span className="font-mc-heading text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9]">
+                            {locale === 'ar' ? 'تحليل غرف بوابات الإند والعيون الـ 12' : 'End Portals & 12-Eye Inspection'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 bg-[#022C22] text-[#34D399] font-mc-mono text-[10px] font-bold">
+                            {strongholds?.total_found ?? 0} / {strongholds?.scan_limit ?? 9} {locale === 'ar' ? 'حصن' : 'Strongholds'}
+                          </span>
+                          {edition === 'java' && onUpdateResults && (strongholds?.scan_limit ?? 9) < 128 && (
+                            <button
+                              type="button"
+                              onClick={handleDeepScanStrongholds}
+                              disabled={isDeepScanningPortals}
+                              className="mc-btn-green px-2.5 py-1 text-[11px] font-mc-mono font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              {isDeepScanningPortals && <Loader2 className="w-3 h-3 animate-spin" />}
+                              <span>
+                                {locale === 'ar' ? 'فحص جميع الـ 128 بوابة' : 'Scan All 128 Strongholds'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {deepScanError && (
+                        <div className="p-2 bg-[#450A0A] border border-[#EF4444] text-[#FCA5A5] text-xs font-mc-mono">
+                          {deepScanError}
+                        </div>
+                      )}
+
+                      {edition === 'bedrock' ? (
+                        <div className="p-3 bg-[#FFFBEB] dark:bg-[#451A03]/60 border border-[#F59E0B] text-xs text-[#92400E] dark:text-[#FDE68A]">
+                          {locale === 'ar'
+                            ? 'توليد بوابات الإند المفحوصة بدقة البلوك (StrongholdPieces + Xoroshiro128++) متاح حالياً لإصدار Java Edition فقط.'
+                            : 'Block-accurate End Portal eye & room reconstruction is currently verified for Java Edition only.'}
+                        </div>
+                      ) : sortedStrongholds.length === 0 ? (
+                        <div className="text-xs text-[#555555] dark:text-[#94A3B8]">
+                          {locale === 'ar' ? 'لم تُرصد حصون في النطاق الحالي.' : 'No strongholds recorded in current scan.'}
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {(showAllStrongholds ? sortedStrongholds : sortedStrongholds.slice(0, 9)).map((sh, idx) => {
+                            const p = sh.portal;
+                            if (!p?.found) {
+                              return (
+                                <div key={`sh-basic-${idx}-${sh.x}-${sh.z}`} className="mc-slot p-2.5 text-xs font-mc-mono text-white flex items-center justify-between">
+                                  <span>Stronghold Ring {sh.ring} ({sh.x}, {sh.z})</span>
+                                  <span>{Math.round(sh.distance_to_spawn)}m</span>
+                                </div>
+                              );
+                            }
+                            return (
+                              <EndPortalFrameGrid
+                                key={`sh-portal-${sh.x}-${sh.z}-${p.portal_x}-${p.portal_z}`}
+                                ring={sh.ring}
+                                staircaseX={sh.x}
+                                staircaseZ={sh.z}
+                                portalX={p.portal_x}
+                                portalY={p.portal_y}
+                                portalZ={p.portal_z}
+                                facing={p.facing}
+                                eyeCount={p.eye_count}
+                                eyeMask={p.eye_mask}
+                                frames={p.frames}
+                                chunkSpan={p.chunk_span}
+                                isActivated={p.is_activated}
+                                isSplitAnomaly={p.is_split_anomaly}
+                                status={p.status}
+                                distanceToSpawn={sh.distance_to_spawn}
+                                chunks={p.chunks}
+                                access={sh.access}
+                                compact
+                              />
+                            );
+                          })}
+                          {sortedStrongholds.length > 9 && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllStrongholds((prev) => !prev)}
+                              className="w-full mc-button py-1.5 text-xs font-mc-mono font-bold cursor-pointer"
+                            >
+                              {showAllStrongholds
+                                ? (locale === 'ar' ? 'إظهار أقرب 9 بوابات فقط' : 'Show Top 9 Only')
+                                : (locale === 'ar' ? `عرض جميع البوابات (${sortedStrongholds.length})` : `Show All ${sortedStrongholds.length} Strongholds`)}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
                     {/* User Coordinates + 1:8 Portal Calculator */}
                     <div className="mc-gui-panel p-4 space-y-3 border-2 border-[#B91C1C]">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1127,30 +1287,98 @@ export default function AnalysisResults({
       ) : viewMode === 'cards' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {activeMainTab === 'nether' ? (
-            (nether?.structures ?? []).slice(0, 24).map((ns, idx) => (
-              <div key={`${ns.type}-${ns.x}-${ns.z}-${idx}`} className="mc-gui-panel p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className={`px-2 py-0.5 text-[10px] font-mc-mono font-bold text-white ${ns.type === 'Nether Fortress' ? 'bg-[#991B1B]' : 'bg-[#374151]'}`}>
-                    {ns.type === 'Nether Fortress' ? (locale === 'ar' ? '🔥 قلعة نذر' : '🔥 Nether Fortress') : (locale === 'ar' ? '🐷 باستيون' : '🐷 Bastion Remnant')}
-                  </span>
-                  <span className="font-mc-mono text-xs font-bold text-[#3D5E1F] dark:text-[#89BD44]">
-                    {Math.round(ns.distance_to_spawn_portal)}m
-                  </span>
+            <>
+              <div className="col-span-full mc-gui-panel p-4 space-y-3 border-2 border-[#047857]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-[#10B981]" />
+                    <h3 className="font-mc-heading text-sm font-bold text-[#1E1E1E] dark:text-[#F1F5F9] uppercase">
+                      {locale === 'ar' ? 'غرف بوابات الإند والعيون الـ 12' : 'End Portals & 12-Eye Matrix'} ({strongholds?.total_found ?? 0}/{strongholds?.scan_limit ?? 9})
+                    </h3>
+                  </div>
+                  {edition === 'java' && onUpdateResults && (strongholds?.scan_limit ?? 9) < 128 && (
+                    <button
+                      type="button"
+                      onClick={handleDeepScanStrongholds}
+                      disabled={isDeepScanningPortals}
+                      className="mc-btn-green px-3 py-1 text-xs font-mc-mono font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {isDeepScanningPortals && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>{locale === 'ar' ? 'فحص جميع الـ 128 بوابة' : 'Scan All 128 Strongholds'}</span>
+                    </button>
+                  )}
                 </div>
-                <div className="font-mc-mono text-xs text-[#222222] dark:text-[#CBD5E1]" dir="ltr">
-                  <div>🔥 Nether: X:{ns.x}, Z:{ns.z}</div>
-                  <div>🌍 Portal: X:{ns.overworld_x}, Z:{ns.overworld_z}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copyHighlightTp(`/tp ${ns.x} ~ ${ns.z}`)}
-                  className="w-full mc-button py-1 text-xs font-mc-mono font-bold cursor-pointer"
-                  dir="ltr"
-                >
-                  {copiedHighlightTp === `/tp ${ns.x} ~ ${ns.z}` ? (locale === 'ar' ? '✓ نُسخ' : '✓ Copied') : `/tp ${ns.x} ~ ${ns.z}`}
-                </button>
+                {edition === 'bedrock' ? (
+                  <p className="text-xs text-[#92400E] dark:text-[#FDE68A]">
+                    {locale === 'ar' ? 'فحص بوابات الإند الدقيق متاح لإصدار Java فقط.' : 'Block-accurate End Portal eye analysis is available for Java Edition only.'}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    {(showAllStrongholds ? sortedStrongholds : sortedStrongholds.slice(0, 9)).map((sh, idx) =>
+                      sh.portal?.found ? (
+                        <EndPortalFrameGrid
+                          key={`cards-portal-${idx}-${sh.x}-${sh.z}`}
+                          ring={sh.ring}
+                          staircaseX={sh.x}
+                          staircaseZ={sh.z}
+                          portalX={sh.portal.portal_x}
+                          portalY={sh.portal.portal_y}
+                          portalZ={sh.portal.portal_z}
+                          facing={sh.portal.facing}
+                          eyeCount={sh.portal.eye_count}
+                          eyeMask={sh.portal.eye_mask}
+                          frames={sh.portal.frames}
+                          chunkSpan={sh.portal.chunk_span}
+                          isActivated={sh.portal.is_activated}
+                          isSplitAnomaly={sh.portal.is_split_anomaly}
+                          status={sh.portal.status}
+                          distanceToSpawn={sh.distance_to_spawn}
+                          chunks={sh.portal.chunks}
+                          access={sh.access}
+                          compact
+                        />
+                      ) : null
+                    )}
+                  </div>
+                )}
+                {sortedStrongholds.length > 9 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllStrongholds((prev) => !prev)}
+                    className="mc-button px-4 py-1.5 text-xs font-mc-mono font-bold cursor-pointer"
+                  >
+                    {showAllStrongholds
+                      ? (locale === 'ar' ? 'إظهار أقرب 9 بوابات فقط' : 'Show Top 9 Only')
+                      : (locale === 'ar' ? `عرض جميع البوابات (${sortedStrongholds.length})` : `Show All ${sortedStrongholds.length} Strongholds`)}
+                  </button>
+                )}
               </div>
-            ))
+
+              {(nether?.structures ?? []).slice(0, 24).map((ns, idx) => (
+                <div key={`${ns.type}-${ns.x}-${ns.z}-${idx}`} className="mc-gui-panel p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className={`px-2 py-0.5 text-[10px] font-mc-mono font-bold text-white ${ns.type === 'Nether Fortress' ? 'bg-[#991B1B]' : 'bg-[#374151]'}`}>
+                      {ns.type === 'Nether Fortress' ? (locale === 'ar' ? '🔥 قلعة نذر' : '🔥 Nether Fortress') : (locale === 'ar' ? '🐷 باستيون' : '🐷 Bastion Remnant')}
+                    </span>
+                    <span className="font-mc-mono text-xs font-bold text-[#3D5E1F] dark:text-[#89BD44]">
+                      {Math.round(ns.distance_to_spawn_portal)}m
+                    </span>
+                  </div>
+                  <div className="font-mc-mono text-xs text-[#222222] dark:text-[#CBD5E1]" dir="ltr">
+                    <div>🔥 Nether: X:{ns.x}, Z:{ns.z}</div>
+                    <div>🌍 Portal: X:{ns.overworld_x}, Z:{ns.overworld_z}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copyHighlightTp(`/tp ${ns.x} ~ ${ns.z}`)}
+                    className="w-full mc-button py-1 text-xs font-mc-mono font-bold cursor-pointer"
+                    dir="ltr"
+                  >
+                    {copiedHighlightTp === `/tp ${ns.x} ~ ${ns.z}` ? (locale === 'ar' ? '✓ نُسخ' : '✓ Copied') : `/tp ${ns.x} ~ ${ns.z}`}
+                  </button>
+                </div>
+              ))}
+            </>
           ) : activeMainTab === 'clusters' ? (
             filteredAndSortedClusters.map((cluster) => (
               <div key={cluster.id} id={`cluster-card-${cluster.id}`}>

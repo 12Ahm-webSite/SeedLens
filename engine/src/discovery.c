@@ -135,20 +135,32 @@ int collect_discovered_structures_internal(
     {
         int stype = profile->discovered_targets[t].type;
         const char *sname = profile->discovered_targets[t].name;
-        StructureConfig config;
-        if (!getStructureConfig(stype, profile->mc_enum, &config))
+        int region_size = 0;
+        if (stype == SEEDLENS_STRUCT_ABANDONED_CAMP)
         {
-            continue;
+            region_size = SEEDLENS_ABANDONED_CAMP_REGION_SIZE;
+        }
+        else
+        {
+            StructureConfig config;
+            if (!getStructureConfig(stype, profile->mc_enum, &config))
+            {
+                continue;
+            }
+            region_size = config.regionSize;
         }
 
-        int region_range = (SEEDLENS_SEARCH_RADIUS / (config.regionSize * 16)) + 2;
+        int region_range = (SEEDLENS_SEARCH_RADIUS / (region_size * 16)) + 2;
 
         for (int rz = -region_range; rz <= region_range; rz++)
         {
             for (int rx = -region_range; rx <= region_range; rx++)
             {
                 Pos pos;
-                if (!getStructurePos(stype, profile->mc_enum, seed, rx, rz, &pos))
+                int has_pos = (stype == SEEDLENS_STRUCT_ABANDONED_CAMP)
+                    ? sl_get_abandoned_camp_pos(seed, rx, rz, &pos)
+                    : getStructurePos(stype, profile->mc_enum, seed, rx, rz, &pos);
+                if (!has_pos)
                 {
                     continue;
                 }
@@ -159,7 +171,10 @@ int collect_discovered_structures_internal(
                     continue;
                 }
 
-                if (!isViableStructurePos(stype, &g, pos.x, pos.z, 0))
+                int viable = (stype == SEEDLENS_STRUCT_ABANDONED_CAMP)
+                    ? sl_is_viable_abandoned_camp_modern(&g, seed, pos.x, pos.z, profile->use_26_3_worldgen)
+                    : isViableStructurePos(stype, &g, pos.x, pos.z, 0);
+                if (!viable)
                 {
                     continue;
                 }
@@ -312,16 +327,56 @@ int collect_nether_structures_internal(
     return count;
 }
 
+static int has_nearby_ancient_city(
+    uint64_t seed,
+    const VersionProfile *profile,
+    Generator *g,
+    int px,
+    int pz
+)
+{
+    if (!profile || profile->mc_enum < MC_1_19 || !g) return 0;
+    StructureConfig cfg;
+    if (!getStructureConfig(Ancient_City, profile->mc_enum, &cfg)) return 0;
+
+    int reg_blocks = cfg.regionSize * 16;
+    int rx0 = (px >= 0 ? px / reg_blocks : (px - reg_blocks + 1) / reg_blocks) - 1;
+    int rz0 = (pz >= 0 ? pz / reg_blocks : (pz - reg_blocks + 1) / reg_blocks) - 1;
+
+    for (int rz = rz0; rz <= rz0 + 2; rz++)
+    {
+        for (int rx = rx0; rx <= rx0 + 2; rx++)
+        {
+            Pos pos;
+            if (!getStructurePos(Ancient_City, profile->mc_enum, seed, rx, rz, &pos)) continue;
+            if (distance_xy((double)pos.x, (double)pos.z, (double)px, (double)pz) <= 112.0 &&
+                isViableStructurePos(Ancient_City, g, pos.x, pos.z, 0))
+            {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 int collect_strongholds_internal(
     uint64_t seed,
     const VersionProfile *profile,
     Pos spawn_pos,
+    int max_strongholds,
     SeedLensAnalysisResult *result
 )
 {
     if (!profile || !result) return 0;
 
+    if (max_strongholds <= 0) max_strongholds = SEEDLENS_DEFAULT_STRONGHOLDS;
+    if (max_strongholds > SEEDLENS_MAX_STRONGHOLDS) max_strongholds = SEEDLENS_MAX_STRONGHOLDS;
+
     result->strongholds.total_found = 0;
+    result->strongholds.scan_limit = max_strongholds;
+    result->strongholds.activated_count = 0;
+    result->strongholds.max_eye_count = 0;
+    result->strongholds.split_anomaly_count = 0;
 
     Generator g;
     setupGenerator(&g, profile->mc_enum, 0);
@@ -331,22 +386,63 @@ int collect_strongholds_internal(
     initFirstStronghold(&sh, profile->mc_enum, seed);
 
     int count = 0;
-    const int target_strongholds = 9; /* Ring 1 (3) + Ring 2 (6) within Overworld */
 
-    for (int i = 0; i < target_strongholds && count < 16; i++)
+    for (int i = 0; i < max_strongholds && count < SEEDLENS_MAX_STRONGHOLDS; i++)
     {
         int cur_ring = sh.ringnum + 1;
-        int more = nextStronghold(&sh, &g);
+        int more = sl_next_stronghold_for_profile(profile, &sh, &g);
 
-        result->strongholds.structures[count].ring = cur_ring;
-        result->strongholds.structures[count].x = sh.pos.x;
-        result->strongholds.structures[count].z = sh.pos.z;
-        result->strongholds.structures[count].distance_to_origin =
+        __typeof__(result->strongholds.structures[0]) *entry = &result->strongholds.structures[count];
+        memset(entry, 0, sizeof(*entry));
+
+        entry->ring = cur_ring;
+        entry->x = sh.pos.x;
+        entry->z = sh.pos.z;
+        entry->distance_to_origin =
             sqrt((double)sh.pos.x * sh.pos.x + (double)sh.pos.z * sh.pos.z);
-        result->strongholds.structures[count].distance_to_spawn =
+        entry->distance_to_spawn =
             distance_xy((double)sh.pos.x, (double)sh.pos.z, (double)spawn_pos.x, (double)spawn_pos.z);
-        count++;
 
+        if (portal_evaluate_eyes_with_salt(profile->mc_enum, profile->portal_step_salt, seed, sh.pos.x >> 4, sh.pos.z >> 4, &entry->portal))
+        {
+            int px = entry->portal.portal_x;
+            int py = entry->portal.portal_y;
+            int pz = entry->portal.portal_z;
+
+            entry->staircase_to_portal_distance =
+                distance_xy((double)sh.pos.x, (double)sh.pos.z, (double)px, (double)pz);
+
+            float surf_y_f = 64.0f;
+            int surf_biome = sample_surface_height_and_biome(&g, px, pz, &surf_y_f);
+            int surf_y = (int)roundf(surf_y_f);
+            if (surf_y < -64) surf_y = -64;
+            if (surf_y > 320) surf_y = 320;
+            entry->surface_y = surf_y;
+            entry->dig_depth = (surf_y > py) ? (surf_y - py) : 0;
+            entry->is_ocean_surface = isOceanic(surf_biome) ? 1 : 0;
+
+            for (int d = 0; d < result->discovered_count; d++)
+            {
+                if (result->discovered_structures[d].type == Trial_Chambers &&
+                    distance_xy((double)result->discovered_structures[d].x,
+                                (double)result->discovered_structures[d].z,
+                                (double)px, (double)pz) <= 96.0)
+                {
+                    entry->nearby_trial_chambers = 1;
+                    break;
+                }
+            }
+            entry->nearby_ancient_city = has_nearby_ancient_city(seed, profile, &g, px, pz);
+
+            if (entry->portal.is_activated)
+                result->strongholds.activated_count++;
+            if (entry->portal.is_split_anomaly)
+                result->strongholds.split_anomaly_count++;
+            if (entry->portal.eye_count > result->strongholds.max_eye_count)
+                result->strongholds.max_eye_count = entry->portal.eye_count;
+        }
+
+        count++;
         if (more <= 0) break;
     }
 

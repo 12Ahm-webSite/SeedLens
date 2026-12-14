@@ -234,9 +234,104 @@ def main():
 
     print('  -> PASSED: Unknown Anomaly Discovery Engine, 3D Collisions & Architectural UUIDs verified.')
 
+    # Property 11: End Portal Reconstruction, 12-Eye Ground Truth, 128 Strongholds & Finder
+    print('[Test 11] End Portal Discovery & 12-Eye Eye-of-Ender RNG Reconstruction')
+
+    # 1. Verify all 4 canonical 12-eye seeds at exact Portal Room coordinates & 0xfff bitmask
+    expected_12_eye = {
+        '2598577000427963780': (633, -21, 1367),
+        '2040984539113960933': (1371, -2, 1419),
+        '258675504679774469': (1301, -3, 700),
+        '6716565378157451232': (-2393, 7, -173),
+        '-2627568906264457629': (-2085, 30, 567),
+        '2167639171577121782': (-331, -14, -2516),
+    }
+    for seed_str, coords in expected_12_eye.items():
+        d_12 = run_seedlens(seed_str, '1.21.4')
+        sh_data = d_12['strongholds']
+        assert sh_data['activated_count'] >= 1, f'No activated portal in {seed_str}'
+        lit = [s for s in sh_data['structures'] if s.get('portal', {}).get('is_activated')]
+        assert any(
+            (s['portal']['portal_x'], s['portal']['portal_y'], s['portal']['portal_z']) == coords
+            and s['portal']['eye_count'] == 12
+            and s['portal']['eye_mask'] == 0xfff
+            for s in lit
+        ), f'Coords/mask mismatch for 12-eye seed {seed_str}'
+        if seed_str == '2598577000427963780':
+            assert any(
+                a['category'] == 'activated_end_portal' for a in d_12['anomalies']['items']
+            ), 'Missing activated_end_portal anomaly tag'
+
+    # 2. Verify Ring 1..8 full 128-stronghold deep scan
+    res_128 = subprocess.run(
+        [BIN_PATH, '123456789', '--version', '1.21.4', '--all-strongholds'],
+        capture_output=True, text=True, check=True
+    )
+    d_128 = json.loads(res_128.stdout)
+    assert d_128['strongholds']['scan_limit'] == 128
+    assert d_128['strongholds']['total_found'] == 128
+
+    # 3. Verify find-portal CLI (both verified 12/12 registry & live partial scan)
+    res_act = subprocess.run(
+        [BIN_PATH, 'find-portal', '--version', '1.21.4', '--activated'],
+        capture_output=True, text=True, check=True
+    )
+    p_act = json.loads(res_act.stdout)
+    assert p_act['found'] is True and p_act['is_activated'] is True
+    assert p_act['eye_count'] == 12 and p_act['source'] == 'verified_12_eye_registry'
+
+    res_part = subprocess.run(
+        [BIN_PATH, 'find-portal', '--version', '1.21.4', '--min-eyes', '4'],
+        capture_output=True, text=True, check=True
+    )
+    p_part = json.loads(res_part.stdout)
+    assert p_part['found'] is True and p_part['eye_count'] >= 4
+    assert p_part['source'] == 'live_random_scan'
+
+    res_act_263 = subprocess.run(
+        [BIN_PATH, 'find-portal', '--version', '26.3', '--activated'],
+        capture_output=True, text=True, check=True
+    )
+    p_act_263 = json.loads(res_act_263.stdout)
+    assert p_act_263['found'] is True and p_act_263['is_activated'] is True
+    assert p_act_263['eye_count'] == 12 and p_act_263['source'] == 'verified_12_eye_registry'
+
+    # 5. Verify Minecraft 26.4 ("Deep Freeze") support (step_salt=40037 + btree264 + Abandoned Camp)
+    d_264 = run_seedlens('123456789', '26.4')
+    assert d_264['minecraft_version'] == '26.4'
+    assert d_264['discovery']['by_type'].get('Abandoned Camp', 0) > 0
+    res_part_264 = subprocess.run(
+        [BIN_PATH, 'find-portal', '--version', '26.4', '--min-eyes', '4'],
+        capture_output=True, text=True, check=True
+    )
+    p_part_264 = json.loads(res_part_264.stdout)
+    assert p_part_264['found'] is True and p_part_264['eye_count'] >= 4
+
+    # 4. Verify Minecraft 26.3 (step_salt=40037 + 26.3 biome tree / Stronghold relocation / Abandoned Camp)
+    d_263 = run_seedlens('2040984539113960933', '26.3')
+    assert d_263['minecraft_version'] == '26.3'
+    sh_263 = d_263['strongholds']
+    assert sh_263['activated_count'] == 0
+    s_1371 = [s for s in sh_263['structures'] if s['portal']['portal_x'] == 1371][0]
+    assert s_1371['portal']['eye_count'] == 0 and s_1371['portal']['eye_mask'] == 0
+    s_neg = [s for s in sh_263['structures'] if s['portal']['portal_x'] == -2150][0]
+    assert s_neg['portal']['eye_count'] == 3 and s_neg['portal']['eye_mask'] == 0x604
+    s_2888 = [s for s in sh_263['structures'] if s['x'] == 2836 and s['z'] == -4028][0]
+    assert s_2888['portal']['portal_x'] == 2888 and s_2888['portal']['portal_z'] == -3992
+    assert s_2888['portal']['eye_count'] == 1 and s_2888['portal']['eye_mask'] == 0x20
+
+    # Verify Abandoned Camp discovery is 26.3-only and preserves 1.21.4 isolation
+    d_123_214 = run_seedlens('123456789', '1.21.4')
+    d_123_263 = run_seedlens('123456789', '26.3')
+    assert 'Abandoned Camp' not in d_123_214['discovery']['by_type']
+    assert d_123_263['discovery']['by_type'].get('Abandoned Camp', 0) > 0
+    assert any(st['type'] == 'Abandoned Camp' for st in d_123_263['discovery']['structures'])
+
+    print('  -> PASSED: All 4 12-Eye Ground-Truth Portals, 26.3 Stronghold/Abandoned Camp/Portal & 128-Stronghold scan verified.')
+
     print()
     print('======================================================================')
-    print('ALL 10 PROPERTY & BENCHMARK FOUNDATION TESTS COMPLETED SUCCESSFULLY!')
+    print('ALL 11 PROPERTY & BENCHMARK FOUNDATION TESTS COMPLETED SUCCESSFULLY!')
     print('======================================================================')
 
 if __name__ == '__main__':

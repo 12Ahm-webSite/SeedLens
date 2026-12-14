@@ -192,17 +192,114 @@ export interface NetherResult {
   structures: NetherStructure[];
 }
 
+export type PortalActivationStatus =
+  | 'NONE'
+  | 'UNLIT_0_EYES'
+  | 'PARTIAL_EYES'
+  | 'SPLIT_CHUNK_ANOMALY'
+  | 'FULLY_ACTIVATED_12_EYE'
+  | string;
+
+export interface PortalChunkSplitInfo {
+  cx: number;
+  cz: number;
+  eye_count: number;
+  eye_mask: number;
+  all_rolled: boolean;
+}
+
+export interface PortalRoomDetails {
+  found: boolean;
+  piece_count: number;
+  facing: 'north' | 'east' | 'south' | 'west' | string;
+  portal_x: number;
+  portal_y: number;
+  portal_z: number;
+  room_bounds: [number, number, number, number, number, number];
+  frame_bounds: [number, number, number, number];
+  eye_count: number;
+  eye_mask: number;
+  frames: boolean[];
+  frame_coords?: [number, number][];
+  chunk_span: number;
+  room_chunk_span?: number;
+  is_activated: boolean;
+  is_split_anomaly: boolean;
+  status: PortalActivationStatus;
+  chunks?: PortalChunkSplitInfo[];
+  teleport_command: string;
+}
+
+export interface StrongholdAccessInfo {
+  staircase_to_portal_distance: number;
+  surface_y: number;
+  dig_depth: number;
+  is_ocean_surface: boolean;
+  nearby_trial_chambers: boolean;
+  nearby_ancient_city: boolean;
+}
+
 export interface StrongholdStructure {
   ring: number;
   x: number;
   z: number;
   distance_to_origin: number;
   distance_to_spawn: number;
+  portal?: PortalRoomDetails;
+  access?: StrongholdAccessInfo;
 }
 
 export interface StrongholdsResult {
   total_found: number;
+  scan_limit?: number;
+  activated_count?: number;
+  max_eye_count?: number;
+  split_anomaly_count?: number;
   structures: StrongholdStructure[];
+}
+
+export interface EndPortalFindQuery {
+  version: string;
+  minEyes: number;
+  activatedOnly?: boolean;
+  splitAnomalyOnly?: boolean;
+  scanStrongholds?: number; // 3 | 9 | 128
+  maxSpawnDistance?: number;
+  maxSeedsToScan?: number;
+}
+
+export interface EndPortalFindResult {
+  found: boolean;
+  seed: string;
+  version: string;
+  source: 'live_random_scan' | 'verified_12_eye_registry' | 'none' | string;
+  stronghold_ring: number;
+  staircase_x: number;
+  staircase_z: number;
+  distance_to_spawn: number;
+  portal_x: number;
+  portal_y: number;
+  portal_z: number;
+  eye_count: number;
+  eye_mask: number;
+  chunk_span: number;
+  is_activated: boolean;
+  is_split_anomaly: boolean;
+  status: PortalActivationStatus;
+  teleport_command: string;
+  seeds_scanned: number;
+  strongholds_checked: number;
+  best_eyes_seen: number;
+  best_seed_seen: string;
+  search_time_ms: number;
+}
+
+export interface EndPortalSearchProgress {
+  seedsScanned: number;
+  strongholdsChecked: number;
+  ratePerSec: number;
+  bestEyesSeen: number;
+  workersActive: number;
 }
 
 export interface SeedLensResult {

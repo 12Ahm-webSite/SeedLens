@@ -22,6 +22,8 @@ SRCS = src/version.c \
        src/explanation.c \
        src/landmarks.c \
        src/anomalies.c \
+       src/stronghold_portal.c \
+       src/worldgen_26_3.c \
        src/finder.c \
        src/engine.c \
        src/json.c

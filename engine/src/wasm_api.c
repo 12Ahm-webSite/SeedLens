@@ -9,11 +9,17 @@
 static Generator g_biome_gen;
 static int g_biome_gen_ready = 0;
 static int g_biome_mc = -1;
+static const VersionProfile *g_biome_profile = NULL;
 static uint64_t g_biome_seed = 0;
 static unsigned char g_biome_colors[256][3];
 static int g_colors_ready = 0;
 
-static int ensure_biome_generator(const char *seed_str, const char *version_str, int *out_mc)
+static int ensure_biome_generator(
+    const char *seed_str,
+    const char *version_str,
+    int *out_mc,
+    const VersionProfile **out_profile
+)
 {
     if (!seed_str || seed_str[0] == '\0') return -1;
     char *endptr = NULL;
@@ -44,7 +50,9 @@ static int ensure_biome_generator(const char *seed_str, const char *version_str,
         applySeed(&g_biome_gen, DIM_OVERWORLD, u_seed);
         g_biome_seed = u_seed;
     }
+    g_biome_profile = profile;
     if (out_mc) *out_mc = profile->mc_enum;
+    if (out_profile) *out_profile = g_biome_profile;
     return 0;
 }
 
@@ -59,7 +67,7 @@ static char *alloc_error_json(const char *msg)
     return buf;
 }
 
-const char *wasm_analyze(const char *seed_str, const char *version_str)
+const char *wasm_analyze_strongholds(const char *seed_str, const char *version_str, int max_strongholds)
 {
     if (!seed_str || seed_str[0] == '\0')
     {
@@ -81,7 +89,7 @@ const char *wasm_analyze(const char *seed_str, const char *version_str)
         return alloc_error_json("Out of memory allocating SeedLensAnalysisResult.");
     }
 
-    int ret = seedlens_analyze(seed, ver, res);
+    int ret = seedlens_analyze_with_options(seed, ver, max_strongholds, res);
     if (ret != 0)
     {
         free(res);
@@ -95,6 +103,11 @@ const char *wasm_analyze(const char *seed_str, const char *version_str)
         return alloc_error_json("Failed to serialize analysis result.");
     }
     return json;
+}
+
+const char *wasm_analyze(const char *seed_str, const char *version_str)
+{
+    return wasm_analyze_strongholds(seed_str, version_str, SEEDLENS_DEFAULT_STRONGHOLDS);
 }
 
 const char *wasm_find(
@@ -149,6 +162,54 @@ const char *wasm_find(
     return json;
 }
 
+const char *wasm_find_portal(
+    const char *version_str,
+    int min_eyes,
+    int activated_only,
+    int split_anomaly_only,
+    int scan_strongholds,
+    int max_spawn_distance,
+    const char *start_seed_str,
+    int max_seeds_to_scan
+)
+{
+    SeedLensPortalFindQuery q;
+    memset(&q, 0, sizeof(q));
+    q.version = (version_str && version_str[0]) ? version_str : "1.20.6";
+    q.min_eyes = min_eyes;
+    q.activated_only = activated_only;
+    q.split_anomaly_only = split_anomaly_only;
+    q.scan_strongholds = scan_strongholds > 0 ? scan_strongholds : SEEDLENS_DEFAULT_STRONGHOLDS;
+    q.max_spawn_distance = max_spawn_distance;
+    q.max_seeds_to_scan = max_seeds_to_scan > 0 ? max_seeds_to_scan : 64;
+
+    if (start_seed_str && start_seed_str[0])
+    {
+        q.start_seed = (int64_t)strtoll(start_seed_str, NULL, 10);
+    }
+
+    SeedLensPortalFindResult *res = (SeedLensPortalFindResult *)calloc(1, sizeof(SeedLensPortalFindResult));
+    if (!res)
+    {
+        return alloc_error_json("Out of memory allocating SeedLensPortalFindResult.");
+    }
+
+    int ret = seedlens_find_portal(&q, res);
+    if (ret == -2)
+    {
+        free(res);
+        return alloc_error_json("Unsupported Minecraft version.");
+    }
+
+    char *json = seedlens_portal_find_result_to_json(res);
+    free(res);
+    if (!json)
+    {
+        return alloc_error_json("Failed to serialize portal find result.");
+    }
+    return json;
+}
+
 uint8_t *wasm_render_biome_tile(
     const char *seed_str,
     const char *version_str,
@@ -165,18 +226,9 @@ uint8_t *wasm_render_biome_tile(
     }
 
     int mc = 0;
-    if (ensure_biome_generator(seed_str, version_str, &mc) != 0)
+    const VersionProfile *profile = NULL;
+    if (ensure_biome_generator(seed_str, version_str, &mc, &profile) != 0)
     {
-        return NULL;
-    }
-
-    Range r = { cb_scale, rx, rz, size, size, (cb_scale == 1 ? 64 : 16), 1 };
-    int *cache = allocCache(&g_biome_gen, r);
-    if (!cache) return NULL;
-
-    if (genBiomes(&g_biome_gen, cache, r) != 0)
-    {
-        free(cache);
         return NULL;
     }
 
@@ -184,7 +236,63 @@ uint8_t *wasm_render_biome_tile(
     uint8_t *rgba = (uint8_t *)malloc(total_px * 4);
     if (!rgba)
     {
+        return NULL;
+    }
+
+    if (profile && profile->use_26_3_worldgen && cb_scale >= 4)
+    {
+        int step = cb_scale / 4;
+        uint64_t dat = 0;
+        for (int j = 0; j < size; j++)
+        {
+            for (int i = 0; i < size; i++)
+            {
+                int id = sl_sample_biome_modern(&g_biome_gen, (rx + i) * step, 16, (rz + j) * step, &dat, profile->use_26_3_worldgen);
+                unsigned char cr = 124, cg = 188, cb = 64;
+                if (id == SEEDLENS_BIOME_DAPPLED_FOREST)
+                {
+                    cr = 204; cg = 118; cb = 42;
+                }
+                else if (id == SEEDLENS_BIOME_SULFUR_CAVES)
+                {
+                    cr = 192; cg = 182; cb = 74;
+                }
+                else if (id == SEEDLENS_BIOME_ICE_CAVES)
+                {
+                    cr = 142; cg = 214; cb = 244;
+                }
+                else if (id >= 0 && id < 256)
+                {
+                    cr = g_biome_colors[id][0];
+                    cg = g_biome_colors[id][1];
+                    cb = g_biome_colors[id][2];
+                    if (cr == 0 && cg == 0 && cb == 0 && id != 0)
+                    {
+                        cr = 105; cg = 109; cb = 149;
+                    }
+                }
+                size_t off = ((size_t)j * (size_t)size + (size_t)i) * 4;
+                rgba[off] = cr;
+                rgba[off + 1] = cg;
+                rgba[off + 2] = cb;
+                rgba[off + 3] = 255;
+            }
+        }
+        return rgba;
+    }
+
+    Range r = { cb_scale, rx, rz, size, size, (cb_scale == 1 ? 64 : 16), 1 };
+    int *cache = allocCache(&g_biome_gen, r);
+    if (!cache)
+    {
+        free(rgba);
+        return NULL;
+    }
+
+    if (genBiomes(&g_biome_gen, cache, r) != 0)
+    {
         free(cache);
+        free(rgba);
         return NULL;
     }
 
@@ -222,12 +330,17 @@ const char *wasm_sample_biome(
 )
 {
     int mc = 0;
-    if (ensure_biome_generator(seed_str, version_str, &mc) != 0)
+    const VersionProfile *profile = NULL;
+    if (ensure_biome_generator(seed_str, version_str, &mc, &profile) != 0)
     {
         return alloc_error_json("Invalid seed or version.");
     }
-    int id = getBiomeAt(&g_biome_gen, 4, block_x >> 2, 16, block_z >> 2);
-    const char *bname = biome2str(mc, id);
+    int id = (profile && profile->use_26_3_worldgen)
+        ? sl_sample_biome_modern(&g_biome_gen, block_x >> 2, 16, block_z >> 2, NULL, profile->use_26_3_worldgen)
+        : getBiomeAt(&g_biome_gen, 4, block_x >> 2, 16, block_z >> 2);
+    const char *bname = (profile && profile->use_26_3_worldgen)
+        ? sl_biome_name_26_3(mc, id)
+        : biome2str(mc, id);
     if (!bname) bname = "unknown";
     size_t len = strlen(bname) + 32;
     char *buf = (char *)malloc(len);

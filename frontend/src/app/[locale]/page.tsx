@@ -138,6 +138,7 @@ export default function LocalizedHome() {
               data={results}
               edition={selectedEdition}
               onTryAnotherSeed={handleTryAnother}
+              onUpdateResults={setResults}
             />
           )}
         </div>
